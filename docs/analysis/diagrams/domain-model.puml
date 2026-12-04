@@ -1,0 +1,128 @@
+@startuml domain-model
+hide methods
+hide circle
+skinparam classAttributeIconSize 0
+
+abstract class PlatformParticipant
+
+class Customer {
+  name
+  email
+}
+
+class RestaurantOwner {
+  ownerPin
+}
+
+class Courier {
+  id
+  name
+  pin
+  onlineStatus
+}
+
+class District {
+  name
+  sameDistrictKm
+}
+
+class DistrictDistance {
+  distanceKm
+}
+
+class DeliveryAddress {
+  street
+}
+
+class Restaurant {
+  id
+  name
+  cuisine
+  minimumBasket
+}
+
+class OpeningHours {
+  dayOfWeek
+  openTime
+  closeTime
+}
+
+class MenuItem {
+  id
+  name
+  category
+  price
+  available
+}
+
+class Cart {
+  subtotal
+}
+
+class CartLine {
+  quantity
+  lineTotal
+}
+
+class Order {
+  number
+  status
+  placedAt
+  preparationMinutes
+  rejectionReason
+  subtotal
+  deliveryFee
+  total
+}
+
+class OrderLine {
+  itemId
+  itemName
+  unitPrice
+  quantity
+  lineTotal
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  REJECTED
+  CANCELLED
+}
+
+PlatformParticipant <|-- Customer
+PlatformParticipant <|-- RestaurantOwner
+PlatformParticipant <|-- Courier
+
+Customer "1" --> "1" DeliveryAddress : has
+DeliveryAddress "*" --> "1" District : located in
+Restaurant "*" --> "1" District : located in
+Courier "*" --> "1" District : currently in
+District "2" -- "*" DistrictDistance : connected by
+
+RestaurantOwner "1" --> "1" Restaurant : manages
+Restaurant "1" *-- "0..7" OpeningHours : open during
+Restaurant "1" *-- "1..*" MenuItem : offers
+
+Customer "1" --> "0..1" Cart : fills
+Cart "*" --> "0..1" Restaurant : is for
+Cart "1" *-- "0..*" CartLine : contains
+CartLine "*" --> "1" MenuItem : refers to
+
+Customer "1" --> "0..*" Order : places
+Order "*" --> "1" Restaurant : ordered from
+Order "*" --> "1" DeliveryAddress : delivered to
+Order "1" *-- "1..*" OrderLine : consists of
+Order "*" --> "0..1" Courier : assigned to
+Courier "0..1" --> "0..1" Order : active job
+Order "*" --> "1" OrderStatus : has status
+
+note right of OrderLine
+  BR-7 & BR-17: Independent snapshot.
+  No association to MenuItem so menu
+  price changes never alter placed orders.
+end note
+@enduml

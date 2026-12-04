@@ -1,0 +1,32 @@
+@startuml ssd-deliver-order
+skinparam style strictuml
+actor Courier
+participant ":System" as S
+
+Courier -> S : loginCourier(courierId, pin)
+S --> Courier : courier session active (current district, online state)
+
+Courier -> S : viewCurrentJob()
+alt courier has an active job [F16]
+  S --> Courier : assigned order details (restaurant, delivery address, status)
+else no active job
+  S --> Courier : no active delivery assigned
+end
+
+Courier -> S : pickUpOrder(orderNumber)
+alt order is assigned to this courier & status == READY [BR-14, BR-16]
+  S --> Courier : Order #number PICKED_UP (persisted)
+else unassigned / assigned to another courier / status != READY
+  S --> Courier : refusal message (state unchanged, logged)
+end
+
+Courier -> S : deliverOrder(orderNumber)
+alt order is assigned to this courier & status == PICKED_UP [BR-14, BR-15, BR-16]
+  opt waiting order queue has unassigned orders [BR-15]
+    note over S : assigns oldest waiting order to this courier
+  end
+  S --> Courier : Order #number DELIVERED (district updated to delivery district, next job if any, persisted)
+else assigned to another courier or status != PICKED_UP
+  S --> Courier : refusal message (state unchanged, logged)
+end
+@enduml
