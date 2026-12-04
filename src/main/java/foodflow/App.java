@@ -20,10 +20,25 @@ public final class App {
 
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
 
+    /**
+     * ASCII-art title printed once at startup (backslashes are doubled for the Java
+     * text block).
+     */
+    private static final String BANNER = """
+             _____                 _ _____ _
+            |  ___|__   ___   __| |  ___| | _____      __
+            | |_ / _ \\ / _ \\ / _` | |_  | |/ _ \\ \\ /\\ / /
+            |  _| (_) | (_) | (_| |  _| | | (_) \\ V  V /
+            |_|  \\___/ \\___/ \\__,_|_|   |_|\\___/ \\_/\\_/
+            """;
+
     private App() {
     }
 
-    /** Data file: first argument, else the FOODFLOW_DATA environment variable, else data/restaurants.json. */
+    /**
+     * Data file: first argument, else the FOODFLOW_DATA environment variable, else
+     * data/restaurants.json.
+     */
     public static void main(String[] args) {
         String dataFile = resolveDataFile(args);
 
@@ -42,6 +57,8 @@ public final class App {
             System.exit(1);
             return;
         }
+
+        out.println(BANNER);
 
         CustomerRegistry customers = new CustomerRegistry();
         OrderNumberGenerator orderNumbers = new OrderNumberGenerator();
