@@ -5,20 +5,35 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.util.List;
 
-import foodflow.application.CartSummary;
-import foodflow.application.OrderingService;
+import foodflow.domain.Cart;
+import foodflow.domain.Customer;
+import foodflow.domain.CustomerRegistry;
+import foodflow.domain.DeliveryAddress;
+import foodflow.domain.MenuItem;
+import foodflow.domain.Order;
+import foodflow.domain.OrderNumberGenerator;
+import foodflow.domain.Restaurant;
+import foodflow.domain.RestaurantCatalog;
 
-/** Reads console commands and delegates application operations to {@link OrderingService}. */
+/** Reads console commands, delegates to domain objects, and prints formatted results. */
 public final class ConsoleUI {
 
-    private final OrderingService service;
+    private final RestaurantCatalog catalog;
+    private final CustomerRegistry customers;
+    private final OrderNumberGenerator orderNumbers;
+    private final Cart cart = new Cart();
+    private Customer currentCustomer;
+
     private final BufferedReader in;
     private final PrintStream out;
     private final boolean echo;
     private final ConsoleFormatter formatter = new ConsoleFormatter();
 
-    public ConsoleUI(OrderingService service, BufferedReader in, PrintStream out, boolean echo) {
-        this.service = service;
+    public ConsoleUI(RestaurantCatalog catalog, CustomerRegistry customers,
+                     OrderNumberGenerator orderNumbers, BufferedReader in, PrintStream out, boolean echo) {
+        this.catalog = catalog;
+        this.customers = customers;
+        this.orderNumbers = orderNumbers;
         this.in = in;
         this.out = out;
         this.echo = echo;
@@ -29,17 +44,28 @@ public final class ConsoleUI {
         while (true) {
             out.print("> ");
             out.flush();
-            final String line;
+
+            String line;
             try {
                 line = in.readLine();
             } catch (IOException e) {
                 out.println("Could not read input: " + e.getMessage());
                 return;
             }
-            if (line == null) return;
-            if (echo) out.println(line);
+
+            if (line == null) {
+                return;
+            }
+            if (echo) {
+                out.println(line);
+            }
+
             try {
-                if (!execute(Command.parse(line))) return;
+                Command command = Command.parse(line);
+                boolean keepRunning = execute(command);
+                if (!keepRunning) {
+                    return;
+                }
             } catch (InvalidInputException | IllegalArgumentException | IllegalStateException e) {
                 out.println("Error: " + e.getMessage());
             }
@@ -47,70 +73,141 @@ public final class ConsoleUI {
     }
 
     private boolean execute(Command command) {
-        switch (command.name()) {
-            case "help" -> help();
-            case "restaurants" -> {
-                command.allowOnlyOptions("cuisine", "district");
-                out.println(formatter.restaurantList(service.listRestaurants(
-                        command.option("cuisine").orElse(null), command.option("district").orElse(null))));
-            }
-            case "menu" -> out.println(formatter.menu(service.viewMenu(command.argument(0, "restaurant id"))));
-            case "add" -> {
-                var item = service.addItem(command.argument(0, "menu item id"), command.intArgument(1, "quantity"));
-                out.println("Added " + item.name() + ".");
+        String commandName = command.name();
+        switch (commandName) {
+            case "help":
+                printHelp();
+                break;
+            case "restaurants":
+                handleRestaurants(command);
+                break;
+            case "menu":
+                handleMenu(command);
+                break;
+            case "add":
+                handleAdd(command);
+                break;
+            case "cart":
                 showCart();
-            }
-            case "cart" -> showCart();
-            case "qty" -> {
-                service.changeQuantity(command.argument(0, "menu item id"), command.intArgument(1, "quantity"));
-                showCart();
-            }
-            case "remove" -> {
-                service.removeItem(command.argument(0, "menu item id"));
-                showCart();
-            }
-            case "clear" -> { service.clearCart(); out.println("Cart cleared."); }
-            case "register" -> {
-                command.allowOnlyOptions("name", "email", "district", "street");
-                var customer = service.register(option(command, "name"), option(command, "email"),
-                        option(command, "district"), option(command, "street"));
-                out.println("Registered " + customer.name() + " <" + customer.email() + ">.");
-            }
-            case "login" -> out.println("Logged in as " + service.login(command.argument(0, "e-mail")).name() + ".");
-            case "order" -> out.println(formatter.receipt(service.placeOrder()));
-            case "orders" -> out.println(formatter.orderHistory(service.myOrders()));
-            case "exit", "quit" -> { out.println("Goodbye."); return false; }
-            default -> throw new InvalidInputException("Unknown command '" + command.name() + "'. Type 'help'.");
+                break;
+            case "qty":
+                handleQuantity(command);
+                break;
+            case "remove":
+                handleRemove(command);
+                break;
+            case "clear":
+                handleClear();
+                break;
+            case "register":
+                handleRegister(command);
+                break;
+            case "login":
+                handleLogin(command);
+                break;
+            case "order":
+                handleOrder();
+                break;
+            case "orders":
+                handleOrders();
+                break;
+            case "exit":
+            case "quit":
+                out.println("Goodbye.");
+                return false;
+            default:
+                throw new InvalidInputException("Unknown command '" + commandName + "'. Type 'help'.");
         }
         return true;
     }
 
-    private static String option(Command command, String name) {
-        return command.option(name).orElseThrow(() -> new InvalidInputException("Missing --" + name + " option."));
+    private void handleRestaurants(Command command) {
+        command.allowOnlyOptions("cuisine", "district");
+        String cuisine = command.option("cuisine");
+        String district = command.option("district");
+        List<Restaurant> matches = catalog.search(cuisine, district);
+        String text = formatter.restaurantList(matches);
+        out.println(text);
+    }
+
+    private void handleMenu(Command command) {
+        String restaurantId = command.argument(0, "restaurant id");
+        Restaurant restaurant = catalog.getById(restaurantId);
+        String text = formatter.menu(restaurant);
+        out.println(text);
+    }
+
+    private void handleAdd(Command command) {
+        String itemId = command.argument(0, "menu item id");
+        int quantity = command.intArgument(1, "quantity");
+        Restaurant restaurant = catalog.getByItemId(itemId);
+        MenuItem item = restaurant.getItem(itemId);
+        cart.addItem(restaurant, item, quantity);
+        out.println("Added " + item.name() + ".");
+        showCart();
+    }
+
+    private void handleQuantity(Command command) {
+        String itemId = command.argument(0, "menu item id");
+        int quantity = command.intArgument(1, "quantity");
+        cart.changeQuantity(itemId, quantity);
+        showCart();
+    }
+
+    private void handleRemove(Command command) {
+        String itemId = command.argument(0, "menu item id");
+        cart.removeItem(itemId);
+        showCart();
+    }
+
+    private void handleClear() {
+        cart.clear();
+        out.println("Cart cleared.");
+    }
+
+    private void handleRegister(Command command) {
+        command.allowOnlyOptions("name", "email", "district", "street");
+        String name = command.requiredOption("name");
+        String email = command.requiredOption("email");
+        String district = command.requiredOption("district");
+        String street = command.requiredOption("street");
+
+        DeliveryAddress address = new DeliveryAddress(district, street);
+        Customer customer = customers.register(name, email, address);
+        currentCustomer = customer;
+        out.println("Registered " + customer.name() + " <" + customer.email() + ">.");
+    }
+
+    private void handleLogin(Command command) {
+        String email = command.argument(0, "e-mail");
+        Customer customer = customers.login(email);
+        currentCustomer = customer;
+        out.println("Logged in as " + customer.name() + ".");
+    }
+
+    private void handleOrder() {
+        Order order = Order.place(orderNumbers, currentCustomer, cart);
+        String text = formatter.receipt(order);
+        out.println(text);
+    }
+
+    private void handleOrders() {
+        List<Order> customerOrders = Customer.ordersOf(currentCustomer);
+        String text = formatter.orderHistory(customerOrders);
+        out.println(text);
     }
 
     private void showCart() {
-        CartSummary cart = service.viewCart();
-        if (cart.isEmpty()) {
-            out.println("Your cart is empty.");
-            return;
-        }
-        out.println("Cart from " + cart.restaurantName());
-        cart.lines().forEach(line -> out.printf("  %s  %d x %s  %s%n", line.itemId(), line.quantity(),
-                line.itemName(), formatter.money(line.lineTotal())));
-        out.println("  Subtotal: " + formatter.money(cart.subtotal()));
-        out.println("  Delivery: " + formatter.money(cart.deliveryFee()));
-        out.println("  Total:    " + formatter.money(cart.total()));
+        String text = formatter.cart(cart);
+        out.println(text);
     }
 
-    private void help() {
-        List<String> lines = List.of(
-                "Commands:",
-                "  restaurants [--cuisine NAME] [--district NAME]",
-                "  menu RESTAURANT_ID | add ITEM_ID QUANTITY | cart",
-                "  qty ITEM_ID QUANTITY | remove ITEM_ID | clear",
-                "  register --name NAME --email EMAIL --district DISTRICT --street STREET",
-                "  login EMAIL | order | orders | exit");
-        lines.forEach(out::println);
+    private void printHelp() {
+        out.println("Commands:");
+        out.println("  restaurants [--cuisine NAME] [--district NAME]");
+        out.println("  menu RESTAURANT_ID | add ITEM_ID QUANTITY | cart");
+        out.println("  qty ITEM_ID QUANTITY | remove ITEM_ID | clear");
+        out.println("  register --name NAME --email EMAIL --district DISTRICT --street STREET");
+        out.println("  login EMAIL | order | orders | exit");
     }
 }

@@ -1,6 +1,7 @@
 package foodflow.domain;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,7 +30,7 @@ public final class Order {
         this.customer = customer;
         this.deliveryAddress = customer.address();
         this.restaurantName = restaurantName;
-        this.lines = lines;
+        this.lines = List.copyOf(lines);
         this.subtotal = subtotal;
         this.deliveryFee = deliveryFee;
         this.total = total;
@@ -37,7 +38,7 @@ public final class Order {
 
     /**
      * Places an order for the cart's content. All checks come first: if one fails, no number is
-     * used and the cart is unchanged. On success the cart is emptied (BR-7).
+     * used and the cart is unchanged. On success the cart is emptied (BR-7) and recorded for the customer.
      */
     public static Order place(OrderNumberGenerator numbers, Customer customer, Cart cart) {
         if (customer == null) {
@@ -46,11 +47,24 @@ public final class Order {
         if (cart == null || cart.isEmpty()) {
             throw new IllegalStateException("Your cart is empty. Add items before ordering.");
         }
-        Restaurant restaurant = cart.restaurant().orElseThrow();
-        List<OrderLine> snapshot = cart.lines().stream().map(OrderLine::snapshotOf).toList();
-        Order order = new Order(numbers.next(), customer, restaurant.name(), snapshot,
-                cart.subtotal(), cart.deliveryFee(), cart.total());
+
+        Restaurant restaurant = cart.restaurant();
+        List<OrderLine> snapshot = new ArrayList<>();
+        for (CartLine cartLine : cart.lines()) {
+            OrderLine orderLine = OrderLine.snapshotOf(cartLine);
+            snapshot.add(orderLine);
+        }
+
+        int orderNumber = numbers.next();
+        BigDecimal cartSubtotal = cart.subtotal();
+        BigDecimal cartDeliveryFee = cart.deliveryFee();
+        BigDecimal cartTotal = cart.total();
+
+        Order order = new Order(orderNumber, customer, restaurant.name(), snapshot,
+                cartSubtotal, cartDeliveryFee, cartTotal);
+
         cart.clear();
+        customer.addOrder(order);
         return order;
     }
 

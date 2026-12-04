@@ -1,5 +1,8 @@
 package foodflow.domain;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /** A customer. BR-8 (format part): identified by an e-mail address that contains "@". */
@@ -8,6 +11,7 @@ public final class Customer {
     private final String name;
     private final String email;
     private final DeliveryAddress address;
+    private final List<Order> orders = new ArrayList<>();
 
     public Customer(String name, String email, DeliveryAddress address) {
         this.name = Texts.requireText(name, "Name");
@@ -18,20 +22,43 @@ public final class Customer {
         this.address = address;
     }
 
-   private static String requireValidEmail(String email) {
-        String trimmed = Texts.requireText(email, "E-mail").toLowerCase(java.util.Locale.ROOT);
-        if (!hasValidEmailFormat(trimmed)) {
+    private static String requireValidEmail(String email) {
+        String trimmed = Texts.requireText(email, "E-mail");
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (!hasValidEmailFormat(lower)) {
             throw new IllegalArgumentException("'" + email + "' is not a valid e-mail address (it must contain '@').");
         }
-        return trimmed;
+        return lower;
     }
 
     private static boolean hasValidEmailFormat(String value) {
         int atIndex = value.indexOf('@');
         int lastAtIndex = value.lastIndexOf('@');
         boolean hasSingleAt = atIndex > 0 && atIndex == lastAtIndex && atIndex < value.length() - 1;
-        boolean containsNoWhitespace = value.chars().noneMatch(Character::isWhitespace);
-        return hasSingleAt && containsNoWhitespace;
+        if (!hasSingleAt) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isWhitespace(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void addOrder(Order order) {
+        orders.add(order);
+    }
+
+    public List<Order> orders() {
+        return List.copyOf(orders);
+    }
+
+    public static List<Order> ordersOf(Customer customer) {
+        if (customer == null) {
+            throw new IllegalStateException("Identify yourself first (register or login).");
+        }
+        return customer.orders();
     }
 
     public String name() {
@@ -47,8 +74,15 @@ public final class Customer {
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof Customer other && email.equals(other.email);
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof Customer)) {
+            return false;
+        }
+        Customer other = (Customer) obj;
+        return email.equals(other.email);
     }
 
     @Override
@@ -56,4 +90,3 @@ public final class Customer {
         return Objects.hash(email);
     }
 }
-

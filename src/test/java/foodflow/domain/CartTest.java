@@ -3,6 +3,7 @@ package foodflow.domain;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,8 +24,8 @@ class CartTest {
     void setUp() {
         kebab = kebab();
         pizza = pizza();
-        lahmacun = kebab.findItem("R01-01").orElseThrow();
-        ayran = kebab.findItem("R01-05").orElseThrow();
+        lahmacun = kebab.getItem("R01-01");
+        ayran = kebab.getItem("R01-05");
         cart = new Cart();
     }
 
@@ -40,12 +41,12 @@ class CartTest {
     @Test
     void itemFromAnotherRestaurantIsRefusedAndCartIsUnchanged_BR2() {
         cart.addItem(kebab, lahmacun, 2);
-        MenuItem margherita = pizza.findItem("R02-01").orElseThrow();
+        MenuItem margherita = pizza.getItem("R02-01");
 
         assertThrows(IllegalStateException.class, () -> cart.addItem(pizza, margherita, 1));
 
         assertEquals(1, cart.lines().size());
-        assertEquals(kebab, cart.restaurant().orElseThrow());
+        assertEquals(kebab, cart.restaurant());
         assertEquals(new BigDecimal("280.00"), cart.subtotal());
     }
 
@@ -54,9 +55,10 @@ class CartTest {
         cart.addItem(kebab, lahmacun, 1);
         cart.clear();
 
-        cart.addItem(pizza, pizza.findItem("R02-01").orElseThrow(), 1);
+        MenuItem margherita = pizza.getItem("R02-01");
+        cart.addItem(pizza, margherita, 1);
 
-        assertEquals(pizza, cart.restaurant().orElseThrow());
+        assertEquals(pizza, cart.restaurant());
     }
 
     @Test
@@ -98,7 +100,7 @@ class CartTest {
         cart.removeItem("R01-01");
 
         assertTrue(cart.isEmpty());
-        assertTrue(cart.restaurant().isEmpty());
+        assertNull(cart.restaurant());
     }
 
     @Test
@@ -111,4 +113,3 @@ class CartTest {
         assertEquals(new BigDecimal("345.00"), cart.total());
     }
 }
-

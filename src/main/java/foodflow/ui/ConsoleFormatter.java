@@ -8,6 +8,7 @@ import java.util.StringJoiner;
 
 import foodflow.domain.Cart;
 import foodflow.domain.CartLine;
+import foodflow.domain.Customer;
 import foodflow.domain.MenuItem;
 import foodflow.domain.Order;
 import foodflow.domain.OrderLine;
@@ -21,7 +22,7 @@ public final class ConsoleFormatter {
 
     private static final String NL = System.lineSeparator();
 
-    /** Every amount is shown with two decimals and TL */
+    /** Every amount is shown with two decimals and TL. */
     public String money(BigDecimal amount) {
         return String.format(Locale.ROOT, "%.2f TL", amount);
     }
@@ -32,20 +33,27 @@ public final class ConsoleFormatter {
         }
         StringJoiner out = new StringJoiner(NL);
         for (Restaurant r : restaurants) {
-            out.add(String.format(Locale.ROOT, "  %-4s %-22s %-11s %-11s delivery %s",
-                    r.id(), r.name(), r.cuisine(), r.district(), money(r.deliveryFee())));
+            String feeText = money(r.deliveryFee());
+            String row = String.format(Locale.ROOT, "  %-4s %-22s %-11s %-11s delivery %s",
+                    r.id(), r.name(), r.cuisine(), r.district(), feeText);
+            out.add(row);
         }
         return out.toString();
     }
 
     public String menu(Restaurant restaurant) {
         StringJoiner out = new StringJoiner(NL);
-        out.add("  " + restaurant.name() + " (" + restaurant.cuisine() + ", " + restaurant.district() + ")");
-        for (Map.Entry<String, List<MenuItem>> group : restaurant.menuByCategory().entrySet()) {
+        String header = "  " + restaurant.name() + " (" + restaurant.cuisine() + ", " + restaurant.district() + ")";
+        out.add(header);
+
+        Map<String, List<MenuItem>> groups = restaurant.menuByCategory();
+        for (Map.Entry<String, List<MenuItem>> group : groups.entrySet()) {
             out.add("  " + group.getKey());
             for (MenuItem item : group.getValue()) {
-                out.add(String.format(Locale.ROOT, "    %-8s %-24s %12s",
-                        item.id(), item.name(), money(item.price())));
+                String priceText = money(item.price());
+                String row = String.format(Locale.ROOT, "    %-8s %-24s %12s",
+                        item.id(), item.name(), priceText);
+                out.add(row);
             }
         }
         return out.toString();
@@ -56,10 +64,16 @@ public final class ConsoleFormatter {
             return "  Your cart is empty.";
         }
         StringJoiner out = new StringJoiner(NL);
-        cart.restaurant().ifPresent(r -> out.add("  Cart from " + r.name()));
+        Restaurant restaurant = cart.restaurant();
+        if (restaurant != null) {
+            out.add("  Cart from " + restaurant.name());
+        }
         for (CartLine line : cart.lines()) {
-            out.add(String.format(Locale.ROOT, "    %-8s %2d x %-20s %12s",
-                    line.item().id(), line.quantity(), line.item().name(), money(line.lineTotal())));
+            MenuItem item = line.item();
+            String lineTotalText = money(line.lineTotal());
+            String row = String.format(Locale.ROOT, "    %-8s %2d x %-20s %12s",
+                    item.id(), line.quantity(), item.name(), lineTotalText);
+            out.add(row);
         }
         out.add(amountRow("Subtotal", cart.subtotal()));
         out.add(amountRow("Delivery fee", cart.deliveryFee()));
@@ -69,14 +83,18 @@ public final class ConsoleFormatter {
 
     public String receipt(Order order) {
         StringJoiner out = new StringJoiner(NL);
+        Customer customer = order.customer();
         out.add("  ---------------- RECEIPT ----------------");
         out.add("  Order #" + order.number() + "  status: " + order.status());
         out.add("  Restaurant: " + order.restaurantName());
-        out.add("  Customer:   " + order.customer().name() + " <" + order.customer().email() + ">");
+        out.add("  Customer:   " + customer.name() + " <" + customer.email() + ">");
         out.add("  Deliver to: " + order.deliveryAddress());
         for (OrderLine line : order.lines()) {
-            out.add(String.format(Locale.ROOT, "    %2d x %-20s %10s %12s",
-                    line.quantity(), line.itemName(), money(line.unitPrice()), money(line.lineTotal())));
+            String unitPriceText = money(line.unitPrice());
+            String lineTotalText = money(line.lineTotal());
+            String row = String.format(Locale.ROOT, "    %2d x %-20s %10s %12s",
+                    line.quantity(), line.itemName(), unitPriceText, lineTotalText);
+            out.add(row);
         }
         out.add(amountRow("Subtotal", order.subtotal()));
         out.add(amountRow("Delivery fee", order.deliveryFee()));
@@ -87,8 +105,10 @@ public final class ConsoleFormatter {
     }
 
     public String orderPlaced(Order order) {
-        return "Order #" + order.number() + " placed: " + money(order.total())
-                + " (incl. delivery " + money(order.deliveryFee()) + "), cash on delivery.";
+        String totalText = money(order.total());
+        String feeText = money(order.deliveryFee());
+        return "Order #" + order.number() + " placed: " + totalText
+                + " (incl. delivery " + feeText + "), cash on delivery.";
     }
 
     public String orderHistory(List<Order> orders) {
@@ -96,14 +116,17 @@ public final class ConsoleFormatter {
             return "  You have not placed any orders in this session.";
         }
         StringJoiner out = new StringJoiner(NL);
-        for (Order o : orders) {
-            out.add(String.format(Locale.ROOT, "  #%d  %-22s %-7s %12s",
-                    o.number(), o.restaurantName(), o.status(), money(o.total())));
+        for (Order order : orders) {
+            String totalText = money(order.total());
+            String row = String.format(Locale.ROOT, "  #%d  %-22s %-7s %12s",
+                    order.number(), order.restaurantName(), order.status(), totalText);
+            out.add(row);
         }
         return out.toString();
     }
 
     private String amountRow(String label, BigDecimal amount) {
-        return String.format(Locale.ROOT, "  %-37s %12s", label + ":", money(amount));
+        String amountText = money(amount);
+        return String.format(Locale.ROOT, "  %-37s %12s", label + ":", amountText);
     }
 }

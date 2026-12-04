@@ -3,6 +3,7 @@ package foodflow.domain;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,30 +27,30 @@ class CartAndOrderStateTest {
     void setUp() {
         kebab = kebab();
         pizza = pizza();
-        lahmacun = kebab.findItem("R01-01").orElseThrow();
-        ayran = kebab.findItem("R01-05").orElseThrow();
+        lahmacun = kebab.getItem("R01-01");
+        ayran = kebab.getItem("R01-05");
         cart = new Cart();
         numbers = new OrderNumberGenerator();
     }
 
     @Test
     void itemThatIsNotOnTheRestaurantsMenuIsRefusedAndCartStaysEmpty_BR2() {
-        MenuItem margherita = pizza.findItem("R02-01").orElseThrow();
+        MenuItem margherita = pizza.getItem("R02-01");
 
         assertThrows(IllegalArgumentException.class, () -> cart.addItem(kebab, margherita, 1));
 
         assertTrue(cart.isEmpty());
-        assertTrue(cart.restaurant().isEmpty());
+        assertNull(cart.restaurant());
     }
 
     @Test
     void firstItemWithInvalidQuantityDoesNotTieTheCartToARestaurant_BR1_BR2() {
         assertThrows(IllegalArgumentException.class, () -> cart.addItem(kebab, lahmacun, 0));
 
-        assertTrue(cart.restaurant().isEmpty());
-        // so another restaurant is still possible afterwards
-        cart.addItem(pizza, pizza.findItem("R02-01").orElseThrow(), 1);
-        assertEquals(pizza, cart.restaurant().orElseThrow());
+        assertNull(cart.restaurant());
+        MenuItem margherita = pizza.getItem("R02-01");
+        cart.addItem(pizza, margherita, 1);
+        assertEquals(pizza, cart.restaurant());
     }
 
     @Test
@@ -57,9 +58,10 @@ class CartAndOrderStateTest {
         cart.addItem(kebab, lahmacun, 2);
         cart.addItem(kebab, ayran, 1);
         BigDecimal totalBefore = cart.total();
+        MenuItem margherita = pizza.getItem("R02-01");
 
         assertThrows(IllegalStateException.class,
-                () -> cart.addItem(pizza, pizza.findItem("R02-01").orElseThrow(), 5));
+                () -> cart.addItem(pizza, margherita, 5));
 
         assertEquals(2, cart.lines().size());
         assertEquals(2, cart.lines().get(0).quantity());
@@ -92,7 +94,8 @@ class CartAndOrderStateTest {
         assertThrows(IllegalStateException.class, () -> Order.place(numbers, ali(), null));
 
         cart.addItem(kebab, lahmacun, 1);
-        assertEquals(1001, Order.place(numbers, ali(), cart).number());
+        Order order = Order.place(numbers, ali(), cart);
+        assertEquals(1001, order.number());
     }
 
     @Test

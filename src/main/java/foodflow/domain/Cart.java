@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * The customer's shopping cart.
@@ -15,8 +14,8 @@ import java.util.Optional;
  */
 public final class Cart {
 
-    private Restaurant restaurant; // null while the cart is empty
-    private final Map<String, CartLine> lines = new LinkedHashMap<>(); // keyed by item id
+    private Restaurant restaurant;
+    private final Map<String, CartLine> lines = new LinkedHashMap<>();
 
     public void addItem(Restaurant fromRestaurant, MenuItem item, int quantity) {
         if (fromRestaurant == null || item == null) {
@@ -32,20 +31,24 @@ public final class Cart {
         }
         CartLine existing = lines.get(item.id());
         if (existing != null) {
-            existing.changeQuantity(existing.quantity() + quantity); // BR-3, validated before changing
+            int updatedQuantity = existing.quantity() + quantity;
+            existing.changeQuantity(updatedQuantity);
         } else {
-            lines.put(item.id(), new CartLine(item, quantity));
+            CartLine newLine = new CartLine(item, quantity);
+            lines.put(item.id(), newLine);
         }
         restaurant = fromRestaurant;
     }
 
     public void changeQuantity(String itemId, int newQuantity) {
-        findLine(itemId).changeQuantity(newQuantity);
+        CartLine line = findLine(itemId);
+        line.changeQuantity(newQuantity);
     }
 
     public void removeItem(String itemId) {
         CartLine line = findLine(itemId);
-        lines.remove(line.item().id());
+        String key = line.item().id();
+        lines.remove(key);
         if (lines.isEmpty()) {
             restaurant = null;
         }
@@ -58,32 +61,38 @@ public final class Cart {
 
     private CartLine findLine(String itemId) {
         String wanted = Texts.normalize(itemId);
-        return lines.values().stream()
-                .filter(l -> Texts.normalize(l.item().id()).equals(wanted))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Item " + itemId + " is not in your cart."));
+        for (CartLine line : lines.values()) {
+            String currentId = Texts.normalize(line.item().id());
+            if (currentId.equals(wanted)) {
+                return line;
+            }
+        }
+        throw new IllegalArgumentException("Item " + itemId + " is not in your cart.");
     }
 
     public boolean isEmpty() {
         return lines.isEmpty();
     }
 
-    public Optional<Restaurant> restaurant() {
-        return Optional.ofNullable(restaurant);
+    public Restaurant restaurant() {
+        return restaurant;
     }
 
     public List<CartLine> lines() {
-        return List.copyOf(new ArrayList<>(lines.values()));
+        List<CartLine> copy = new ArrayList<>(lines.values());
+        return List.copyOf(copy);
     }
 
     public BigDecimal subtotal() {
-        return lines.values().stream()
-                .map(CartLine::lineTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal sum = BigDecimal.ZERO;
+        for (CartLine line : lines.values()) {
+            BigDecimal lineAmount = line.lineTotal();
+            sum = sum.add(lineAmount);
+        }
+        return sum.setScale(2, RoundingMode.HALF_UP);
     }
 
-   public BigDecimal deliveryFee() {
+    public BigDecimal deliveryFee() {
         if (restaurant == null) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
@@ -94,7 +103,7 @@ public final class Cart {
     public BigDecimal total() {
         BigDecimal currentSubtotal = subtotal();
         BigDecimal currentDeliveryFee = deliveryFee();
-        return currentSubtotal.add(currentDeliveryFee).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal sum = currentSubtotal.add(currentDeliveryFee);
+        return sum.setScale(2, RoundingMode.HALF_UP);
     }
 }
-

@@ -1,11 +1,11 @@
 package foodflow.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,8 +22,9 @@ class CommandTest {
     @Test
     void optionValuesMaySpanSeveralWords() {
         Command command = Command.parse("restaurants --cuisine Turkish --district Kadıköy Moda");
-        assertEquals(Optional.of("Turkish"), command.option("cuisine"));
-        assertEquals(Optional.of("Kadıköy Moda"), command.option("district"));
+        assertEquals("Turkish", command.option("cuisine"));
+        assertEquals("Kadıköy Moda", command.option("district"));
+        assertNull(command.option("unknown"));
         assertTrue(command.arguments().isEmpty());
     }
 
