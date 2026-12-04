@@ -5,11 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * One line typed by the user, split into a command name, positional arguments and
- * pairs. Example: {@code restaurants --cuisine Turkish} or {@code add R01-01 2}.
+ * option pairs. Example: {@code restaurants --cuisine Turkish} or {@code add R01-01 2}.
  * It checks the shape of the input and gives friendly error messages.
  */
 public final class Command {
@@ -29,10 +28,12 @@ public final class Command {
         if (line == null || line.isBlank()) {
             throw new InvalidInputException("Please type a command. Type 'help' to see all commands.");
         }
-        String[] tokens = line.trim().split("\\s+");
+        String trimmedLine = line.trim();
+        String[] tokens = trimmedLine.split("\\s+");
         String name = tokens[0].toLowerCase(Locale.ROOT);
         List<String> arguments = new ArrayList<>();
         Map<String, String> options = new LinkedHashMap<>();
+
         int i = 1;
         while (i < tokens.length) {
             String token = tokens[i];
@@ -44,7 +45,10 @@ public final class Command {
                 StringBuilder value = new StringBuilder();
                 i++;
                 while (i < tokens.length && !tokens[i].startsWith("--")) {
-                    value.append(value.length() == 0 ? "" : " ").append(tokens[i]);
+                    if (value.length() > 0) {
+                        value.append(" ");
+                    }
+                    value.append(tokens[i]);
                     i++;
                 }
                 if (value.length() == 0) {
@@ -75,7 +79,7 @@ public final class Command {
         return arguments.get(index);
     }
 
-    /** A whole-number argument, text such as "two" gives a friendly error instead of a crash */
+    /** A whole-number argument; text such as "two" gives a friendly error instead of a crash. */
     public int intArgument(int index, String label) {
         String text = argument(index, label);
         try {
@@ -85,8 +89,19 @@ public final class Command {
         }
     }
 
-    public Optional<String> option(String option) {
-        return Optional.ofNullable(options.get(option.toLowerCase(Locale.ROOT)));
+    /** Returns the option value, or null when the option was not given. */
+    public String option(String optionName) {
+        String key = optionName.toLowerCase(Locale.ROOT);
+        return options.get(key);
+    }
+
+    /** Returns the option value, or throws InvalidInputException when missing. */
+    public String requiredOption(String optionName) {
+        String value = option(optionName);
+        if (value == null) {
+            throw new InvalidInputException("Missing --" + optionName + " option.");
+        }
+        return value;
     }
 
     /** Rejects options the command does not know, so typos like --cusine are not silently ignored. */

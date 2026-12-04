@@ -39,8 +39,15 @@ public final class MenuItem {
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof MenuItem other && id.equals(other.id);
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof MenuItem)) {
+            return false;
+        }
+        MenuItem other = (MenuItem) obj;
+        return id.equals(other.id);
     }
 
     @Override
@@ -48,4 +55,3 @@ public final class MenuItem {
         return Objects.hash(id);
     }
 }
-

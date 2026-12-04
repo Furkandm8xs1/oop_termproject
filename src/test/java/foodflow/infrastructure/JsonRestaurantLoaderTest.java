@@ -38,7 +38,11 @@ class JsonRestaurantLoaderTest {
         List<Restaurant> restaurants = loader.load(Path.of("data/restaurants.json"));
 
         assertEquals(6, restaurants.size());
-        assertEquals(35, restaurants.stream().mapToInt(r -> r.menu().size()).sum());
+        int totalItems = 0;
+        for (Restaurant restaurant : restaurants) {
+            totalItems += restaurant.menu().size();
+        }
+        assertEquals(35, totalItems);
     }
 
     @Test

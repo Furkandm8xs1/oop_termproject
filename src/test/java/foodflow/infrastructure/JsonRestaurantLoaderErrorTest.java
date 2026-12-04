@@ -6,7 +6,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -15,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import foodflow.domain.MenuItem;
 import foodflow.domain.Restaurant;
 
 /**
@@ -168,18 +172,30 @@ class JsonRestaurantLoaderErrorTest {
     void realDataFileHasUniqueRestaurantAndItemIds() {
         List<Restaurant> restaurants = loader.load(Path.of("data/restaurants.json"));
 
-        long distinctRestaurants = restaurants.stream().map(Restaurant::id).distinct().count();
-        long distinctItems = restaurants.stream().flatMap(r -> r.menu().stream())
-                .map(i -> i.id().toLowerCase()).distinct().count();
-        assertEquals(restaurants.size(), distinctRestaurants);
-        assertEquals(restaurants.stream().mapToInt(r -> r.menu().size()).sum(), distinctItems);
+        Set<String> restaurantIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        int totalItems = 0;
+
+        for (Restaurant r : restaurants) {
+            restaurantIds.add(r.id());
+            for (MenuItem item : r.menu()) {
+                itemIds.add(item.id().toLowerCase(Locale.ROOT));
+                totalItems++;
+            }
+        }
+
+        assertEquals(restaurants.size(), restaurantIds.size());
+        assertEquals(totalItems, itemIds.size());
     }
 
     @Test
     void everyPriceInTheRealDataFileIsPositive_BR1() {
         List<Restaurant> restaurants = loader.load(Path.of("data/restaurants.json"));
 
-        assertTrue(restaurants.stream().flatMap(r -> r.menu().stream())
-                .allMatch(i -> i.price().signum() > 0));
+        for (Restaurant r : restaurants) {
+            for (MenuItem item : r.menu()) {
+                assertTrue(item.price().signum() > 0);
+            }
+        }
     }
 }

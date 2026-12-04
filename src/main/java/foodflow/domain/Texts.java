@@ -34,8 +34,10 @@ final class Texts {
         if (value == null) {
             return "";
         }
-        String s = value.trim().replace('İ', 'i').replace('ı', 'i').toLowerCase(Locale.ROOT);
-        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        String trimmed = value.trim();
+        String replaced = trimmed.replace('İ', 'i').replace('ı', 'i');
+        String lower = replaced.toLowerCase(Locale.ROOT);
+        String decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{M}", "");
     }
 }
-

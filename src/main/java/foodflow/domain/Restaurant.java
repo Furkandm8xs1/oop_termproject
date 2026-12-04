@@ -7,7 +7,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /** A restaurant with its menu. Immutable once created. */
@@ -18,7 +17,7 @@ public final class Restaurant {
     private final String cuisine;
     private final String district;
     private final BigDecimal deliveryFee;
-    private final BigDecimal minimumBasket; // read now, its rule belongs to Iteration 2
+    private final BigDecimal minimumBasket;
     private final List<MenuItem> menu;
 
     public Restaurant(String id, String name, String cuisine, String district,
@@ -31,13 +30,18 @@ public final class Restaurant {
         if (this.deliveryFee.signum() < 0) {
             throw new IllegalArgumentException("Delivery fee of '" + name + "' must not be negative.");
         }
-        this.minimumBasket = Texts.money(minimumBasket == null ? BigDecimal.ZERO : minimumBasket, "Minimum basket");
+        if (minimumBasket == null) {
+            this.minimumBasket = Texts.money(BigDecimal.ZERO, "Minimum basket");
+        } else {
+            this.minimumBasket = Texts.money(minimumBasket, "Minimum basket");
+        }
         if (menu == null) {
             throw new IllegalArgumentException("Menu is required.");
         }
         Set<String> seen = new LinkedHashSet<>();
         for (MenuItem item : menu) {
-            if (!seen.add(Texts.normalize(item.id()))) {
+            String normalizedId = Texts.normalize(item.id());
+            if (!seen.add(normalizedId)) {
                 throw new IllegalArgumentException("Duplicate menu item id: " + item.id());
             }
         }
@@ -72,9 +76,23 @@ public final class Restaurant {
         return menu;
     }
 
-    public Optional<MenuItem> findItem(String itemId) {
+    public MenuItem findItem(String itemId) {
         String wanted = Texts.normalize(itemId);
-        return menu.stream().filter(i -> Texts.normalize(i.id()).equals(wanted)).findFirst();
+        for (MenuItem item : menu) {
+            String currentId = Texts.normalize(item.id());
+            if (currentId.equals(wanted)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    public MenuItem getItem(String itemId) {
+        MenuItem item = findItem(itemId);
+        if (item == null) {
+            throw new IllegalArgumentException("Unknown menu item: " + itemId);
+        }
+        return item;
     }
 
     public boolean hasItem(MenuItem item) {
@@ -85,26 +103,43 @@ public final class Restaurant {
     public Map<String, List<MenuItem>> menuByCategory() {
         Map<String, List<MenuItem>> grouped = new LinkedHashMap<>();
         for (MenuItem item : menu) {
-            grouped.computeIfAbsent(item.category(), c -> new ArrayList<>()).add(item);
+            String category = item.category();
+            List<MenuItem> itemsInCategory = grouped.get(category);
+            if (itemsInCategory == null) {
+                itemsInCategory = new ArrayList<>();
+                grouped.put(category, itemsInCategory);
+            }
+            itemsInCategory.add(item);
         }
         return grouped;
     }
 
     /** A null or blank criterion matches everything; text comparison ignores case and diacritics. */
     public boolean matches(String cuisineFilter, String districtFilter) {
-        return matchesText(cuisine, cuisineFilter) && matchesText(district, districtFilter);
+        boolean cuisineMatches = matchesText(cuisine, cuisineFilter);
+        boolean districtMatches = matchesText(district, districtFilter);
+        return cuisineMatches && districtMatches;
     }
 
     private static boolean matchesText(String actual, String filter) {
         if (filter == null || filter.isBlank()) {
             return true;
         }
-        return Texts.normalize(actual).equals(Texts.normalize(filter));
+        String normalizedActual = Texts.normalize(actual);
+        String normalizedFilter = Texts.normalize(filter);
+        return normalizedActual.equals(normalizedFilter);
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof Restaurant other && id.equals(other.id);
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof Restaurant)) {
+            return false;
+        }
+        Restaurant other = (Restaurant) obj;
+        return id.equals(other.id);
     }
 
     @Override
@@ -112,4 +147,3 @@ public final class Restaurant {
         return Objects.hash(id);
     }
 }
-

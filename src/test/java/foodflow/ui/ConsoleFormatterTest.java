@@ -41,7 +41,7 @@ class ConsoleFormatterTest {
     void cartShowsLineTotalsSubtotalFeeAndTotal() {
         Restaurant kebab = TestData.kebab();
         Cart cart = new Cart();
-        cart.addItem(kebab, kebab.findItem("R01-01").orElseThrow(), 2);
+        cart.addItem(kebab, kebab.getItem("R01-01"), 2);
         String text = formatter.cart(cart);
         assertTrue(text.contains("280.00 TL"));
         assertTrue(text.contains("25.00 TL"));
@@ -52,7 +52,7 @@ class ConsoleFormatterTest {
     void orderConfirmationMatchesTheBriefsExample() {
         Restaurant kebab = TestData.kebab();
         Cart cart = new Cart();
-        cart.addItem(kebab, kebab.findItem("R01-01").orElseThrow(), 2);
+        cart.addItem(kebab, kebab.getItem("R01-01"), 2);
         Order order = Order.place(new OrderNumberGenerator(), TestData.ali(), cart);
         assertEquals("Order #1001 placed: 305.00 TL (incl. delivery 25.00 TL), cash on delivery.",
                 formatter.orderPlaced(order));
