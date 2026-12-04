@@ -1,0 +1,33 @@
+@startuml ssd-manage-menu
+skinparam style strictuml
+actor "Restaurant Owner" as Owner
+participant ":System" as S
+
+Owner -> S : loginOwner(restaurantId, ownerPin)
+S --> Owner : owner session active
+
+loop for each menu update
+  alt add menu item [F8, BR-1, BR-17, BR-18]
+    Owner -> S : addMenuItem(name, category, price)
+    alt non-blank name & category & price > 0
+      S --> Owner : new MenuItem added (available = true, persisted)
+    else blank text or price <= 0
+      S --> Owner : refusal message (menu unchanged, logged)
+    end
+  else change item price [F8, BR-1, BR-7, BR-17, BR-18]
+    Owner -> S : changeItemPrice(itemId, newPrice)
+    alt item belongs to restaurant & newPrice > 0
+      S --> Owner : MenuItem price updated (past orders keep snapshot prices, persisted)
+    else unknown item or newPrice <= 0
+      S --> Owner : refusal message (price unchanged, logged)
+    end
+  else mark item available or unavailable [F8, BR-17, BR-18]
+    Owner -> S : setItemAvailability(itemId, available)
+    alt item belongs to restaurant
+      S --> Owner : MenuItem availability updated (persisted)
+    else unknown item
+      S --> Owner : refusal message (availability unchanged, logged)
+    end
+  end
+end
+@enduml

@@ -1,0 +1,42 @@
+@startuml ssd-process-order
+skinparam style strictuml
+actor "Restaurant Owner" as Owner
+participant ":System" as S
+
+Owner -> S : loginOwner(restaurantId, ownerPin)
+alt valid restaurantId & ownerPin
+  S --> Owner : owner session active
+else invalid credentials [BR-9]
+  S --> Owner : refusal message (logged)
+end
+
+Owner -> S : listRestaurantOrders()
+S --> Owner : incoming PLACED and open orders for this restaurant
+
+alt owner accepts a PLACED order [BR-13, BR-14]
+  Owner -> S : acceptOrder(orderNumber, prepMinutes)
+  alt order belongs to restaurant & status == PLACED & 5 <= prepMinutes <= 90
+    alt at least one online courier has no active job [BR-15, BR-16]
+      S --> Owner : Order #number ACCEPTED (prepMinutes, nearest free courier assigned, persisted)
+    else no free online courier [BR-15]
+      S --> Owner : Order #number ACCEPTED (prepMinutes, queued in FIFO waiting list, persisted)
+    end
+  else wrong restaurant / status != PLACED / prepMinutes outside 5..90
+    S --> Owner : refusal message (order unchanged, logged)
+  end
+
+  Owner -> S : markOrderReady(orderNumber)
+  alt order belongs to restaurant & status == ACCEPTED [BR-14]
+    S --> Owner : Order #number READY (persisted)
+  else status != ACCEPTED
+    S --> Owner : refusal message (order unchanged, logged)
+  end
+else owner rejects a PLACED order [BR-13, BR-14]
+  Owner -> S : rejectOrder(orderNumber, reason)
+  alt order belongs to restaurant & status == PLACED & reason non-blank
+    S --> Owner : Order #number REJECTED (reason recorded, persisted)
+  else status != PLACED or blank reason
+    S --> Owner : refusal message (order unchanged, logged)
+  end
+end
+@enduml
