@@ -2,7 +2,7 @@
 
 ## System Sequence Diagram – Place Order (Main Success Scenario)
 
-Each system operation in the SSD corresponds directly to a public method on `foodflow.application.OrderingService`.
+Each system operation in the SSD is dispatched by `foodflow.ui.ConsoleUI` directly to the responsible domain object.
 
 ```mermaid
 sequenceDiagram
@@ -32,18 +32,18 @@ sequenceDiagram
 
 *(PlantUML source is also maintained at [`docs/diagrams/ssd-place-order.puml`](diagrams/ssd-place-order.puml).)*
 
-### Mapping of SSD System Operations to `OrderingService`
-- `register(name, email, district, street)`
-- `login(email)`
-- `listRestaurants(cuisine, district)`
-- `viewMenu(restaurantId)`
-- `addItem(itemId, quantity)`
-- `changeQuantity(itemId, quantity)`
-- `removeItem(itemId)`
-- `clearCart()`
-- `viewCart()`
-- `placeOrder()`
-- `myOrders()`
+### Mapping of SSD System Operations to Domain Methods
+- `register(name, email, district, street)` → `CustomerRegistry.register(...)`
+- `login(email)` → `CustomerRegistry.login(email)`
+- `listRestaurants(cuisine, district)` → `RestaurantCatalog.search(cuisine, district)`
+- `viewMenu(restaurantId)` → `RestaurantCatalog.getById(restaurantId)`
+- `addItem(itemId, quantity)` → `RestaurantCatalog.getByItemId(itemId)` + `Cart.addItem(...)`
+- `changeQuantity(itemId, quantity)` → `Cart.changeQuantity(itemId, quantity)`
+- `removeItem(itemId)` → `Cart.removeItem(itemId)`
+- `clearCart()` → `Cart.clear()`
+- `viewCart()` → `ConsoleFormatter.cart(cart)`
+- `placeOrder()` → `Order.place(orderNumbers, currentCustomer, cart)`
+- `myOrders()` → `Customer.ordersOf(currentCustomer)`
 
 ---
 
@@ -88,7 +88,7 @@ sequenceDiagram
     - `o.restaurantName` was set to `Cart.restaurant.name`.
     - `o.subtotal` was set to `Cart.subtotal`, `o.deliveryFee` was set to `Cart.deliveryFee`, and `o.total` was set to `Cart.total` (`subtotal + deliveryFee`, BR-5).
   - *Associations formed and broken:*
-    - `o` was associated with the current `Customer` and the customer's `DeliveryAddress`, and added to the session's `placedOrders` collection.
+    - `o` was associated with the current `Customer` and the customer's `DeliveryAddress`, and added to the customer's order history (`Customer.orders()`).
     - All `CartLine` instances were removed from `Cart`, and the association between `Cart` and `Restaurant` was cleared so `Cart.isEmpty() == true` (BR-7).
   - *Failure atomicity:*
     - If any precondition fails, no `Order` or `OrderLine` is created, `OrderNumberGenerator` does not consume a number, and `Cart` remains unchanged.

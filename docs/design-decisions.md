@@ -1,12 +1,11 @@
 # Architectural & Design Decisions (D8)
 
-## 1. Strict Four-Layer Architecture (`domain`, `application`, `infrastructure`, `ui`)
-- **Decision:** Separate the system into four cohesive packages wired together by `App`:
-  - `foodflow.domain`: Pure domain concepts and business rules (BR-1 through BR-8). Zero I/O (`System.in` / `System.out`) and zero JSON/Gson dependencies.
-  - `foodflow.application`: Use-case orchestration (`OrderingService`) exposing one public method per SSD system operation (`register`, `login`, `listRestaurants`, `viewMenu`, `addItem`, `changeQuantity`, `removeItem`, `clearCart`, `viewCart`, `placeOrder`, `myOrders`).
+## 1. Clean Three-Package Architecture (`domain`, `infrastructure`, `ui`)
+- **Decision:** Separate the system into three cohesive packages wired together by `App`:
+  - `foodflow.domain`: Pure domain concepts, registries/catalogs (`RestaurantCatalog`, `CustomerRegistry`), and all business rules (BR-1 through BR-8). Zero I/O (`System.in` / `System.out`) and zero JSON/Gson dependencies.
   - `foodflow.infrastructure`: `JsonRestaurantLoader` and `DataLoadException`, isolating the UTF-8 JSON schema (`data/restaurants.json`) in private DTO classes so nothing outside `infrastructure` knows JSON exists.
-  - `foodflow.ui`: `ConsoleUI`, `Command`, and `ConsoleFormatter`, responsible solely for parsing CLI input, invoking `OrderingService`, catching exceptions (BR-9), and formatting output (`%.2f TL`).
-- **Rationale:** Satisfies the grading criteria for Separation of Concerns, enables fast unit testing of domain and application logic without console streams, and allows future iterations to add a GUI or persistence layer without touching domain classes.
+  - `foodflow.ui`: `ConsoleUI`, `Command`, and `ConsoleFormatter`, responsible solely for parsing CLI input, delegating directly to domain objects, catching exceptions (BR-9), and formatting output (`%.2f TL`).
+- **Rationale:** Avoids an extra pass-through service layer while strictly preserving Separation of Concerns, enabling fast unit testing of domain rules without console streams, and keeping code flow direct and readable.
 
 ## 2. BR-7 Decision: `OrderLine` Snapshots vs. Live `MenuItem` References
 - **Question ("Watch BR-7" in Brief):** Should an `Order` refer to live `MenuItem` objects, or record the name and price at the moment of ordering?
@@ -37,12 +36,12 @@
 - **Decision:** Domain classes throw `IllegalArgumentException` for invalid values (bad price, quantity outside 1..20, invalid e-mail, unknown ID) and `IllegalStateException` for invalid state transitions (adding an item from a second restaurant, placing an order with an empty cart or unauthenticated customer, duplicate registration). All validations run **before** any state mutation.
 - **Rationale:** Guarantees failure atomicity—when an operation fails, the cart contents, line quantities, and `OrderNumberGenerator` sequence remain completely untouched. `ConsoleUI` catches these exceptions in one place and prints a friendly message (BR-9).
 
-## 6. Encapsulated Read-Only Cart Projection (`CartSummary`)
-- **Decision:** `OrderingService.viewCart()` returns an immutable `CartSummary` record rather than exposing the mutable `Cart` domain object to `ConsoleUI`.
-- **Rationale:** Prevents the UI layer from accidentally mutating `Cart` state directly (`cart.clear()`, `cart.addItem(...)`) outside `OrderingService`.
+## 6. Defensive Copies & Centralized Formatting (`List.copyOf` and `ConsoleFormatter`)
+- **Decision:** Domain collections (`Cart.lines()`, `Customer.orders()`, `Restaurant.menu()`, `RestaurantCatalog.all()`, and `Order.lines()`) return unmodifiable defensive copies via `List.copyOf`, and `ConsoleFormatter.cart(Cart)` formats the cart directly in one place without an extra DTO class.
+- **Rationale:** Prevents callers from mutating internal collections outside domain methods (`cart.lines().clear()` throws `UnsupportedOperationException`) while avoiding redundant wrapper/summary classes.
 
 ## 7. No Static Mutable State
-- **Decision:** `OrderNumberGenerator`, `CustomerRegistry`, `RestaurantCatalog`, and `OrderingService` are instantiated as regular objects in `App.main` and injected via constructors.
+- **Decision:** `OrderNumberGenerator`, `CustomerRegistry`, `RestaurantCatalog`, and `ConsoleUI` are instantiated as regular objects in `App.main` and injected via constructors.
 - **Rationale:** Avoids global static state (a common Iteration 1 pitfall listed in the brief) and allows every JUnit test to run in complete isolation with a fresh object graph.
 
 ## 8. Diacritic- and Case-Insensitive Text Matching (`Texts.normalize`)

@@ -27,7 +27,7 @@
 
 ### Iteration 1 Summary
 - **Goal:** Deliver the walking skeleton of FoodFlow, including requirements & domain modeling (D1–D6) and a tested, layered console application covering F1–F7 and business rules BR-1 through BR-9 (D7–D9).
-- **Scope Completed:** Core domain models (`Customer`, `CustomerRegistry`, `DeliveryAddress`, `Restaurant`, `RestaurantCatalog`, `MenuItem`, `Cart`, `CartLine`, `Order`, `OrderLine`, `OrderNumberGenerator`, `OrderStatus`), UTF-8 JSON loader (`JsonRestaurantLoader`), application service (`OrderingService`, `CartSummary`), interactive console UI (`ConsoleUI`, `Command`, `ConsoleFormatter`), Docker build setup, CI workflow, and 35+ JUnit 5 tests.
+- **Scope Completed:** Core domain models (`Customer`, `CustomerRegistry`, `DeliveryAddress`, `Restaurant`, `RestaurantCatalog`, `MenuItem`, `Cart`, `CartLine`, `Order`, `OrderLine`, `OrderNumberGenerator`, `OrderStatus`), UTF-8 JSON loader (`JsonRestaurantLoader`), interactive console UI (`ConsoleUI`, `Command`, `ConsoleFormatter`), Docker build setup, CI workflow, and 70+ JUnit 5 tests.
 
 ### Retrospective (Iteration 1)
 - **Keep (What went well):**

@@ -96,20 +96,18 @@ The full list of business rules (BR ids) is in [`docs/glossary.md`](docs/glossar
 
 ## Architecture
 
-The code is split into layers; dependencies point inwards towards the domain.
+The code is split into three packages; dependencies point inwards towards the domain.
 
 ```text
 src/main/java/foodflow/
 ├── App.java              # Wires the objects, loads the data and starts the UI
-├── application/          # OrderingService (use-case logic) and CartSummary
 ├── domain/               # Restaurant, MenuItem, Customer, Cart, Order and the business rules
 ├── infrastructure/       # JsonRestaurantLoader: reads the JSON file into domain objects
 └── ui/                   # ConsoleUI, Command parser and ConsoleFormatter
 ```
 
-- **ui**: `Command` parses and validates a typed line; `ConsoleUI` dispatches it; `ConsoleFormatter` formats output.
-- **application**: `OrderingService` coordinates customers, catalog, cart and orders.
-- **domain**: holds the rules (quantity limits, single-restaurant cart, totals, order status).
+- **ui**: `Command` parses and validates a typed line; `ConsoleUI` dispatches it to domain objects; `ConsoleFormatter` formats output.
+- **domain**: holds all entities, registries/catalogs and business rules (quantity limits, single-restaurant cart, totals, order status, customer order history).
 - **infrastructure**: loads restaurant data and reports problems with `DataLoadException`.
 
 ## Repository layout
