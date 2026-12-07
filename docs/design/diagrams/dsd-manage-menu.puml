@@ -1,0 +1,129 @@
+@startuml dsd-manage-menu
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Manage Menu: addMenuItem, changeItemPrice, setItemAvailability (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : OwnerController" as Ctrl
+participant "restRepo : RestaurantRepository" as RestRepo
+participant "restaurant : Restaurant" as Rest
+participant "item : MenuItem" as Item
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Handles menu management system operations (UC9, F8)
+  for the authenticated Restaurant Owner (activeRestaurantId).
+end note
+
+alt add menu item [F8, BR-1, BR-17, BR-18]
+    UI -> Ctrl : addMenuItem(name : String, category : String, price : BigDecimal) : MenuItem
+    activate Ctrl
+
+    Ctrl -> RestRepo : findById(activeRestaurantId : String) : Restaurant
+    activate RestRepo
+    RestRepo --> Ctrl : restaurant
+    deactivate RestRepo
+
+    Ctrl -> Rest : addMenuItem(name : String, category : String, price : BigDecimal) : MenuItem
+    activate Rest
+    note right of Rest
+      **GRASP Creator & Information Expert:**
+      Restaurant aggregates MenuItems and allocates
+      the next unique itemId (e.g. R01-07), so it creates MenuItem.
+    end note
+
+    create Item
+    Rest -> Item : <<create>> MenuItem(id : String, name : String, category : String, price : BigDecimal, available : boolean)
+    note right of Item
+      Validates non-blank text
+      and price > 0 (BR-1).
+      available = true by default.
+    end note
+
+    alt invalid name/category or price <= 0
+        Item --> Rest : throw IllegalArgumentException
+        Rest --> Ctrl : propagate exception
+        deactivate Rest
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : propagate exception (menu unchanged, BR-9)
+    else valid MenuItem created
+        Rest --> Ctrl : item
+        deactivate Rest
+
+        Ctrl -> RestRepo : save(restaurant : Restaurant) : void
+        activate RestRepo
+        RestRepo --> Ctrl : void (menu change persisted to data/state/, BR-18)
+        deactivate RestRepo
+
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : item
+    end
+    deactivate Ctrl
+
+else change item price [F8, BR-1, BR-7, BR-17, BR-18]
+    UI -> Ctrl : changeItemPrice(itemId : String, newPrice : BigDecimal) : void
+    activate Ctrl
+
+    Ctrl -> RestRepo : findById(activeRestaurantId : String) : Restaurant
+    RestRepo --> Ctrl : restaurant
+
+    Ctrl -> Rest : changeItemPrice(itemId : String, newPrice : BigDecimal) : void
+    activate Rest
+    Rest -> Item : changePrice(newPrice : BigDecimal) : void
+    note right of Item
+      **GRASP Information Expert:**
+      MenuItem validates newPrice > 0 (BR-1).
+      Affects carts & future orders; placed orders
+      keep immutable OrderLine snapshots (BR-7, BR-17).
+    end note
+
+    alt unknown itemId or newPrice <= 0
+        Rest --> Ctrl : throw IllegalArgumentException
+        deactivate Rest
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : propagate exception (price unchanged, BR-9)
+    else valid price update
+        Rest --> Ctrl : void
+        deactivate Rest
+
+        Ctrl -> RestRepo : save(restaurant : Restaurant) : void
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : void
+    end
+    deactivate Ctrl
+
+else set item availability [F8, BR-17, BR-18]
+    UI -> Ctrl : setItemAvailability(itemId : String, available : boolean) : void
+    activate Ctrl
+
+    Ctrl -> RestRepo : findById(activeRestaurantId : String) : Restaurant
+    RestRepo --> Ctrl : restaurant
+
+    Ctrl -> Rest : setItemAvailability(itemId : String, available : boolean) : void
+    activate Rest
+    Rest -> Item : setAvailable(available : boolean) : void
+    note right of Item
+      **BR-17:** Unavailable items cannot be added
+      to carts; carts holding an item that later becomes
+      unavailable cannot placeOrder until removed.
+    end note
+
+    alt unknown itemId
+        Rest --> Ctrl : throw IllegalArgumentException
+        deactivate Rest
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : propagate exception (BR-9)
+    else valid availability update
+        Rest --> Ctrl : void
+        deactivate Rest
+
+        Ctrl -> RestRepo : save(restaurant : Restaurant) : void
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : void
+    end
+    deactivate Ctrl
+end
+@enduml

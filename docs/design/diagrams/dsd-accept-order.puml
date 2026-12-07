@@ -1,0 +1,120 @@
+@startuml dsd-accept-order
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Process Order: acceptOrder (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : OwnerController" as Ctrl
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "order : Order" as Ord
+participant "dispatcher : CourierDispatcher" as Disp
+participant "courierRepo : CourierRepository" as CourierRepo
+participant "districtRepo : DistrictRepository" as DistRepo
+participant "courier : Courier" as Cour
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Receives acceptOrder system event from UI,
+  checks active owner session, and coordinates Domain & DAL.
+end note
+
+UI -> Ctrl : acceptOrder(orderNumber : int, prepMinutes : int) : Order
+activate Ctrl
+
+alt activeRestaurantId == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a restaurant owner first")
+else authenticated owner
+    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+    activate OrderRepo
+    OrderRepo --> Ctrl : order
+    deactivate OrderRepo
+    note right of OrderRepo
+      **SOLID DIP:**
+      Controller depends on
+      OrderRepository interface.
+    end note
+
+    alt order == null or !order.belongsToRestaurant(activeRestaurantId)
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Order not found for restaurant " + activeRestaurantId)
+    else order belongs to active restaurant
+        Ctrl -> Ord : accept(prepMinutes : int, clock : Clock) : void
+        activate Ord
+        note right of Ord
+          **GRASP Information Expert:**
+          Order owns its lifecycle status and enforces
+          BR-13 (5 <= prepMinutes <= 90) and
+          BR-14 (only PLACED -> ACCEPTED).
+        end note
+
+        alt status != PLACED or prepMinutes < 5 or prepMinutes > 90
+            Ord --> Ctrl : throw IllegalArgumentException / IllegalStateException
+            deactivate Ord
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : propagate exception (caught by UI, BR-9)
+        else valid PLACED order and 5 <= prepMinutes <= 90
+            Ord --> Ctrl : void (status = ACCEPTED, preparationMinutes = prepMinutes)
+            deactivate Ord
+
+            Ctrl -> Disp : assignOrQueue(order : Order) : Courier
+            activate Disp
+            note right of Disp
+              **GRASP Pure Fabrication / Low Coupling:**
+              Decouples Order from CourierRepository and
+              DistrictRepository while enforcing BR-15 & BR-16.
+            end note
+
+            Disp -> CourierRepo : findAll() : List<Courier>
+            activate CourierRepo
+            CourierRepo --> Disp : couriers
+            deactivate CourierRepo
+
+            loop for each courier where courier.isFreeAndOnline() [BR-15, BR-16]
+                Disp -> DistRepo : distanceKm(fromDistrict : String, toDistrict : String) : double
+                activate DistRepo
+                DistRepo --> Disp : km
+                deactivate DistRepo
+            end
+
+            alt nearest free online courier found (ties broken by lowest courierId, BR-15)
+                Disp -> Cour : assignOrder(orderNumber : int) : void
+                activate Cour
+                note right of Cour
+                  **BR-16:** Courier holds at most
+                  one active undelivered order.
+                end note
+                Cour --> Disp : void
+                deactivate Cour
+
+                Disp -> Ord : assignCourier(courierId : String) : void
+                Disp -> CourierRepo : save(courier : Courier) : void
+                Disp --> Ctrl : courier
+            else no free online courier available [BR-15]
+                Disp -> OrderRepo : enqueueWaitingOrder(orderNumber : int) : void
+                note right of OrderRepo
+                  **BR-15 & BR-18:**
+                  Persists FIFO waiting order queue so
+                  acceptance order survives restarts and
+                  works deterministically with fixed Clock.
+                end note
+                Disp --> Ctrl : null (order queued FIFO)
+            end
+            deactivate Disp
+
+            Ctrl -> OrderRepo : save(order : Order) : void
+            activate OrderRepo
+            OrderRepo --> Ctrl : void (persisted, BR-18)
+            deactivate OrderRepo
+
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : order
+        end
+    end
+end
+
+deactivate Ctrl
+@enduml

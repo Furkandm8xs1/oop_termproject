@@ -1,0 +1,106 @@
+@startuml package-diagram
+skinparam packageStyle rectangle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title FoodFlow Iteration 2 — Three-Tier Package Architecture (D6)
+
+package "foodflow.ui" as UI {
+    class "App" as App <<Composition Root>>
+    class "ConsoleUI"
+    class "Command"
+    class "ConsoleFormatter"
+    class "InvalidInputException"
+}
+
+package "foodflow.domain" as Domain {
+    package "controllers" as Ctrl {
+        class "CustomerController"
+        class "OwnerController"
+        class "CourierController"
+    }
+
+    package "model" as Model {
+        abstract class "PlatformParticipant"
+        class "Customer"
+        class "RestaurantOwner"
+        class "Courier"
+        class "Restaurant"
+        class "OpeningHours"
+        class "MenuItem"
+        class "DeliveryAddress"
+        class "District"
+        class "DistrictDistance"
+        class "Cart"
+        class "CartLine"
+        class "Order"
+        class "OrderLine"
+        enum "OrderStatus"
+    }
+
+    package "services" as Svc {
+        class "CourierDispatcher"
+        class "DeliveryFeeCalculator"
+        class "OrderNumberGenerator"
+    }
+
+    package "repositories" as Repo {
+        interface "CustomerRepository"
+        interface "RestaurantRepository"
+        interface "OrderRepository"
+        interface "CourierRepository"
+        interface "DistrictRepository"
+        interface "AuditLogger"
+    }
+}
+
+package "foodflow.dal" as DAL {
+    class "JsonCustomerRepository"
+    class "JsonRestaurantRepository"
+    class "JsonOrderRepository"
+    class "JsonCourierRepository"
+    class "JsonDistrictRepository"
+    class "FileAuditLogger"
+    class "DataAccessException"
+}
+
+' Tier dependencies: ui -> domain <- dal (Dependency Inversion Principle)
+ConsoleUI ..> Ctrl : invokes system operations
+ConsoleUI ..> Model : reads results for formatting
+Ctrl ..> Model : delegates business rules
+Ctrl ..> Svc : delegates cross-entity rules
+Ctrl ..> Repo : persists & logs via interfaces
+Svc ..> Model
+Svc ..> Repo
+DAL ..|> Repo : implements (SOLID DIP)
+DAL ..> Model : maps stored fields explicitly
+
+' Composition root wires all three tiers once at start-up
+App ..> ConsoleUI : creates & starts
+App ..> Ctrl : wires with repositories & Clock
+App ..> Svc : wires domain services
+App ..> DAL : instantiates concrete repositories
+
+note bottom of Repo
+  **SOLID — DIP & ISP:**
+  Domain owns narrow, per-aggregate repository
+  interfaces (ISP). DAL depends on Domain (DIP).
+  ConsoleUI never calls DAL directly.
+end note
+
+note bottom of Model
+  **SOLID — SRP & LSP:**
+  Each rule BR-1..BR-17 has one home class (SRP).
+  Customer, RestaurantOwner, and Courier specialize
+  PlatformParticipant consistently (LSP).
+end note
+
+note right of App
+  **Composition Root (UI Tier Entry):**
+  Only place allowed to reference DAL classes
+  to wire repositories, java.time.Clock,
+  controllers, and ConsoleUI via constructors.
+  Zero static mutable state.
+end note
+@enduml
