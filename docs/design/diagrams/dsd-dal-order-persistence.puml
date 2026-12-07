@@ -1,0 +1,109 @@
+@startuml dsd-dal-order-persistence
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+
+title Design Sequence Diagram — DAL: Save and Restore Orders (F17, BR-18) (D5)
+
+participant "ctrl : OwnerController" as Ctrl
+participant "orderRepo : JsonOrderRepository" as Repo
+participant "mapper : OrderJsonMapper" as Mapper
+participant "customers : CustomerRepository" as Cust
+participant "store : JsonFileStore" as Store
+participant "order : Order" as Ord
+participant "restored : Order" as Restored
+
+== Part A — save(order) after any state change (here: acceptOrder) ==
+
+Ctrl -> Repo : save(order : Order) : void
+activate Repo
+note right of Ctrl
+  **SOLID — DIP:** the controller only knows
+  OrderRepository; it receives JsonOrderRepository.
+end note
+Repo -> Repo : ordersByNumber.put(order.number(), order)
+Repo -> Repo : writeAll() : void
+activate Repo
+loop for each order o in ordersByNumber (ascending number)
+    Repo -> Mapper : toJson(order : Order) : JsonObject
+    activate Mapper
+    Mapper -> Ord : number(), status(), customer(), restaurantId(), ...
+    loop for each line : OrderLine in order.lines()
+        Mapper -> Mapper : lineToJson(line : OrderLine) : JsonObject
+    end
+    Mapper --> Repo : orderJson
+    deactivate Mapper
+end
+Repo -> Repo : add "orders" array and "waitingQueue" array to root
+Repo -> Store : writeAtomically(file : Path, root : JsonObject) : void
+activate Store
+note right of Store
+  Writes data/state/orders.json.tmp (UTF-8),
+  then Files.move(..., ATOMIC_MOVE): a crash
+  never leaves a half-written file.
+end note
+alt IOException
+    Store --> Repo : throw DataAccessException("Cannot write " + file)
+    Repo --> Ctrl : propagate DataAccessException (shown by UI, BR-9)
+else written
+    Store --> Repo : void
+end
+deactivate Store
+deactivate Repo
+Repo --> Ctrl : void
+deactivate Repo
+
+== Part B — load() at start-up (called by App) ==
+
+[-> Repo : load() : void
+activate Repo
+Repo -> Store : readOptional(file : Path) : JsonObject
+activate Store
+Store --> Repo : root (null when the file does not exist)
+deactivate Store
+
+alt root == null
+    Repo -> Repo : ordersByNumber = empty, waitingQueue = empty
+    note right of Repo
+      **BR-18:** missing state = "nothing yet".
+    end note
+else root present
+    loop for each json : JsonObject in root.orders
+        Repo -> Mapper : customerEmailOf(json : JsonObject) : String
+        Mapper --> Repo : email
+        Repo -> Cust : findByEmail(email : String) : Customer
+        Cust --> Repo : customer
+        alt customer == null or duplicate number
+            Repo -->[ : throw DataAccessException("Order " + number + ": unknown customer / duplicate")
+        else valid reference
+            Repo -> Mapper : fromJson(json : JsonObject, customer : Customer) : Order
+            activate Mapper
+            Mapper -> Mapper : lineFromJson(json : JsonObject) : OrderLine
+            Mapper -> Restored ** : <<create>> Order.restore(number : int, status : OrderStatus, customer : Customer, ..., assignedCourierId : String)
+            note right of Mapper
+              Field by field with JsonFieldReader;
+              missing or wrong field ->
+              DataAccessException (damaged, BR-18).
+              Stored fee and prices are restored
+              unchanged (BR-7, BR-12, BR-17).
+            end note
+            Mapper --> Repo : order
+            deactivate Mapper
+            Repo -> Repo : loaded.put(number, order)
+        end
+    end
+    loop for each number in root.waitingQueue
+        alt number not in loaded
+            Repo -->[ : throw DataAccessException("Waiting order " + number + " does not exist")
+        end
+    end
+    Repo -> Repo : ordersByNumber = loaded, waitingQueue = loadedQueue
+    note right of Repo
+      Fields are replaced only after every
+      entry is valid: never partial data.
+    end note
+end
+[<-- Repo : void
+deactivate Repo
+@enduml

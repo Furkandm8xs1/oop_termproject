@@ -12,6 +12,8 @@ To guarantee **100% readability at 100% zoom** both standalone and inside `Desig
    - PlantUML source: [`diagrams/dcd-domain-order-services.puml`](diagrams/dcd-domain-order-services.puml)
    - Exported PNG: [`diagrams/dcd-domain-order-services.png`](diagrams/dcd-domain-order-services.png)
 
+The repository and logger interfaces (Part 4) and the DAL tier (Parts 5–6) are described in [`dal-design.md`](dal-design.md).
+
 Every class adheres strictly to the course DCD conventions:
 - Explicit UML visibility markers (`+` public, `-` private, `~` package-private).
 - Full parameter names, parameter types, attribute types (including reference types and generic collections such as `List<MenuItem>`, `Map<DayOfWeek, OpeningHours>`, `Map<String, CartLine>`, `List<OrderLine>`), and return types.

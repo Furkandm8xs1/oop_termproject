@@ -62,6 +62,13 @@ package "foodflow.dal" as DAL {
     class "JsonCourierRepository"
     class "JsonDistrictRepository"
     class "FileAuditLogger"
+    class "JsonFileStore"
+    class "CustomerJsonMapper"
+    class "RestaurantJsonMapper"
+    class "OrderJsonMapper"
+    class "CourierJsonMapper"
+    class "DistrictJsonMapper"
+    class "JsonFieldReader"
     class "DataAccessException"
 }
 
