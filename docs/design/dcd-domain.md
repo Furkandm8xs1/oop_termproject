@@ -1,11 +1,14 @@
 # Fully Dressed Design Class Diagram — Domain Tier (D4)
 
-To guarantee **100% readability at 100% zoom** (per Section 5 of the Iteration 2 Brief), the Domain Tier Design Class Diagram (`foodflow.domain.model` and `foodflow.domain.services`) is split cleanly into two cohesive UML class diagrams:
+To guarantee **100% readability at 100% zoom** both standalone and inside `Design.pdf` (per Section 5 of the Iteration 2 Brief: *"split a large diagram by package rather than shrinking it"*), the Domain Tier Design Class Diagram (`foodflow.domain.model` and `foodflow.domain.services`) is organized into three focused, large-type UML class diagrams:
 
-1. **Part 1 — Participants, Restaurant Catalog, Opening Hours, Menu & Cart:**
-   - PlantUML source: [`diagrams/dcd-domain-catalog-cart.puml`](diagrams/dcd-domain-catalog-cart.puml)
-   - Exported PNG: [`diagrams/dcd-domain-catalog-cart.png`](diagrams/dcd-domain-catalog-cart.png)
-2. **Part 2 — Order Lifecycle, Snapshot Lines & Domain Services (`OrderNumberGenerator`, `DeliveryFeeCalculator`, `CourierDispatcher`):**
+1. **Part 1 — Participants, Addresses & Districts:**
+   - PlantUML source: [`diagrams/dcd-domain-participants-districts.puml`](diagrams/dcd-domain-participants-districts.puml)
+   - Exported PNG: [`diagrams/dcd-domain-participants-districts.png`](diagrams/dcd-domain-participants-districts.png)
+2. **Part 2 — Restaurant, Opening Hours, Menu & Cart:**
+   - PlantUML source: [`diagrams/dcd-domain-restaurant-cart.puml`](diagrams/dcd-domain-restaurant-cart.puml)
+   - Exported PNG: [`diagrams/dcd-domain-restaurant-cart.png`](diagrams/dcd-domain-restaurant-cart.png)
+3. **Part 3 — Order Lifecycle, Snapshot Lines & Domain Services (`OrderNumberGenerator`, `DeliveryFeeCalculator`, `CourierDispatcher`):**
    - PlantUML source: [`diagrams/dcd-domain-order-services.puml`](diagrams/dcd-domain-order-services.puml)
    - Exported PNG: [`diagrams/dcd-domain-order-services.png`](diagrams/dcd-domain-order-services.png)
 

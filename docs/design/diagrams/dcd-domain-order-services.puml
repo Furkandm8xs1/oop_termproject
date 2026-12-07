@@ -6,7 +6,7 @@ skinparam packageStyle rectangle
 skinparam nodesep 45
 skinparam ranksep 50
 
-title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 2: Domain Model & Services — Order Lifecycle, Fees & Dispatch)
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 3: Order Lifecycle, Snapshot & Domain Services)
 
 package "foodflow.domain.model" {
 
