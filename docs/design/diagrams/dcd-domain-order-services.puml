@@ -1,0 +1,165 @@
+@startuml dcd-domain-order-services
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam nodesep 45
+skinparam ranksep 50
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 2: Domain Model & Services — Order Lifecycle, Fees & Dispatch)
+
+package "foodflow.domain.model" {
+
+    enum OrderStatus <<enumeration>> {
+        PLACED
+        ACCEPTED
+        READY
+        PICKED_UP
+        DELIVERED
+        REJECTED
+        CANCELLED
+        + isTerminal() : boolean
+    }
+
+    class Order {
+        - number : int
+        - status : OrderStatus
+        - customer : Customer
+        - deliveryAddress : DeliveryAddress
+        - restaurantId : String
+        - restaurantName : String
+        - restaurantDistrict : String
+        - lines : List<OrderLine>
+        - subtotal : BigDecimal
+        - deliveryFee : BigDecimal
+        - total : BigDecimal
+        - placedAt : LocalDateTime
+        - preparationMinutes : Integer
+        - rejectionReason : String
+        - assignedCourierId : String
+        - Order(number : int, status : OrderStatus, customer : Customer, restaurantId : String, restaurantName : String, restaurantDistrict : String, lines : List<OrderLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal, placedAt : LocalDateTime, preparationMinutes : Integer, rejectionReason : String, assignedCourierId : String)
+        + {static} place(numbers : OrderNumberGenerator, customer : Customer, cart : Cart, deliveryFee : BigDecimal, clock : Clock) : Order
+        + {static} restore(number : int, status : OrderStatus, customer : Customer, restaurantId : String, restaurantName : String, restaurantDistrict : String, lines : List<OrderLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal, placedAt : LocalDateTime, preparationMinutes : Integer, rejectionReason : String, assignedCourierId : String) : Order
+        + belongsToRestaurant(restaurantId : String) : boolean
+        + belongsToCustomer(customerEmail : String) : boolean
+        + isAssignedToCourier(courierId : String) : boolean
+        + accept(prepMinutes : int, clock : Clock) : void
+        + reject(reason : String) : void
+        + cancel(customerEmail : String) : void
+        + markReady() : void
+        + assignCourier(courierId : String) : void
+        + pickUp(courierId : String) : void
+        + deliver(courierId : String) : void
+        + number() : int
+        + status() : OrderStatus
+        + customer() : Customer
+        + deliveryAddress() : DeliveryAddress
+        + restaurantId() : String
+        + restaurantName() : String
+        + restaurantDistrict() : String
+        + lines() : List<OrderLine>
+        + subtotal() : BigDecimal
+        + deliveryFee() : BigDecimal
+        + total() : BigDecimal
+        + placedAt() : LocalDateTime
+        + preparationMinutes() : Integer
+        + rejectionReason() : String
+        + assignedCourierId() : String
+    }
+
+    class OrderLine {
+        - itemId : String
+        - itemName : String
+        - unitPrice : BigDecimal
+        - quantity : int
+        - lineTotal : BigDecimal
+        + OrderLine(itemId : String, itemName : String, unitPrice : BigDecimal, quantity : int, lineTotal : BigDecimal)
+        + {static} snapshotOf(line : CartLine) : OrderLine
+        + itemId() : String
+        + itemName() : String
+        + unitPrice() : BigDecimal
+        + quantity() : int
+        + lineTotal() : BigDecimal
+    }
+}
+
+package "foodflow.domain.services" {
+
+    class OrderNumberGenerator <<Pure Fabrication>> {
+        + {static} FIRST_NUMBER : int = 1001
+        - next : int
+        + OrderNumberGenerator()
+        + OrderNumberGenerator(firstNumber : int)
+        + next() : int
+        + peekNext() : int
+    }
+
+    class DeliveryFeeCalculator <<Pure Fabrication>> {
+        + {static} BASE_FEE : BigDecimal = 15.00
+        + {static} PER_STARTED_KM_FEE : BigDecimal = 7.00
+        - districtRepo : DistrictRepository
+        + DeliveryFeeCalculator(districtRepo : DistrictRepository)
+        + calculateFee(restaurantDistrict : String, deliveryDistrict : String) : BigDecimal
+        + startedKilometres(distanceKm : double) : int
+    }
+
+    class CourierDispatcher <<Pure Fabrication>> {
+        - courierRepo : CourierRepository
+        - orderRepo : OrderRepository
+        - districtRepo : DistrictRepository
+        + CourierDispatcher(courierRepo : CourierRepository, orderRepo : OrderRepository, districtRepo : DistrictRepository)
+        + assignOrQueue(order : Order) : Courier
+        + dispatchNextWaitingOrder(freeCourier : Courier) : Order
+        - findNearestFreeCourier(restaurantDistrict : String) : Courier
+    }
+}
+
+package "foodflow.domain.repositories (collaborator interfaces)" {
+    interface CourierRepository <<interface>>
+    interface OrderRepository <<interface>>
+    interface DistrictRepository <<interface>>
+}
+
+Order --> OrderStatus : - status
+Order --> OrderLine : - lines
+Order ..> OrderLine : <<create>> snapshotOf
+Order ..> OrderNumberGenerator : allocates number
+DeliveryFeeCalculator --> DistrictRepository : - districtRepo
+CourierDispatcher --> CourierRepository : - courierRepo
+CourierDispatcher --> OrderRepository : - orderRepo
+CourierDispatcher --> DistrictRepository : - districtRepo
+CourierDispatcher ..> Order : assigns courier
+
+note right of Order
+  **GRASP — Information Expert; SOLID — SRP:**
+  - Enforces BR-4, BR-6, BR-7, BR-10, BR-11, BR-17 in place(...)
+    before consuming an OrderNumberGenerator sequence value.
+  - Sole owner of BR-13 (5..90 prepMinutes, non-blank reason,
+    cancel only while PLACED) and BR-14 state machine
+    (PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED,
+    PLACED -> REJECTED, PLACED -> CANCELLED).
+    No raw String status setter exists.
+end note
+
+note left of OrderLine
+  **GRASP — Information Expert (Snapshot):**
+  Copies itemId, itemName, unitPrice, quantity,
+  and lineTotal at placement time. Holds **zero**
+  reference to MenuItem so owner price edits
+  never alter past orders (BR-7, BR-17).
+end note
+
+note bottom of CourierDispatcher
+  **GRASP — Pure Fabrication & Low Coupling; SOLID — DIP & SRP:**
+  - Decouples Order and Courier from repository lookups and road-distance tables.
+  - Enforces BR-15 & BR-16: selects free online courier minimizing distanceKm
+    to restaurantDistrict (ties -> lowest courierId), or enqueues in FIFO
+    waiting list; dispatches oldest waiting order when a courier goes online or delivers.
+end note
+
+note bottom of DeliveryFeeCalculator
+  **GRASP — Pure Fabrication; SOLID — DIP & OCP:**
+  Computes BR-12 distance fee: 15.00 + 7.00 * ceil(km)
+  via DistrictRepository interface (sameDistrictKm = 2.0).
+end note
+@enduml
