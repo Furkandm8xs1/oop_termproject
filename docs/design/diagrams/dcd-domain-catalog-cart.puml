@@ -1,0 +1,242 @@
+@startuml dcd-domain-catalog-cart
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam nodesep 45
+skinparam ranksep 50
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 1: Domain Model — Participants, Catalog & Cart)
+
+package "foodflow.domain.model" {
+
+    abstract class PlatformParticipant <<abstract>> {
+        + {abstract} participantId() : String
+        + {abstract} roleName() : String
+        + auditLabel() : String
+    }
+
+    class Customer {
+        - name : String
+        - email : String
+        - address : DeliveryAddress
+        + Customer(name : String, email : String, address : DeliveryAddress)
+        + name() : String
+        + email() : String
+        + address() : DeliveryAddress
+        + participantId() : String
+        + roleName() : String
+        - {static} requireValidEmail(email : String) : String
+        - {static} hasValidEmailFormat(value : String) : boolean
+    }
+
+    class RestaurantOwner {
+        - restaurantId : String
+        - ownerPin : String
+        + RestaurantOwner(restaurantId : String, ownerPin : String)
+        + restaurantId() : String
+        + verifyPin(inputPin : String) : boolean
+        + participantId() : String
+        + roleName() : String
+    }
+
+    class Courier {
+        - id : String
+        - name : String
+        - pin : String
+        - currentDistrict : String
+        - online : boolean
+        - activeOrderNumber : Integer
+        + Courier(id : String, name : String, pin : String, startDistrict : String)
+        + Courier(id : String, name : String, pin : String, currentDistrict : String, online : boolean, activeOrderNumber : Integer)
+        + verifyPin(inputPin : String) : boolean
+        + isOnline() : boolean
+        + isFreeAndOnline() : boolean
+        + goOnline() : void
+        + goOffline() : void
+        + assignOrder(orderNumber : int) : void
+        + completeDelivery(orderNumber : int, deliveryDistrict : String) : void
+        + id() : String
+        + name() : String
+        + pin() : String
+        + currentDistrict() : String
+        + activeOrderNumber() : Integer
+        + participantId() : String
+        + roleName() : String
+    }
+
+    class DeliveryAddress {
+        - district : String
+        - street : String
+        + DeliveryAddress(district : String, street : String)
+        + district() : String
+        + street() : String
+        + toString() : String
+    }
+
+    class District {
+        - name : String
+        - sameDistrictKm : double
+        + District(name : String, sameDistrictKm : double)
+        + name() : String
+        + sameDistrictKm() : double
+    }
+
+    class DistrictDistance {
+        - fromDistrict : String
+        - toDistrict : String
+        - distanceKm : double
+        + DistrictDistance(fromDistrict : String, toDistrict : String, distanceKm : double)
+        + fromDistrict() : String
+        + toDistrict() : String
+        + distanceKm() : double
+    }
+
+    class Restaurant {
+        - id : String
+        - name : String
+        - cuisine : String
+        - district : String
+        - minimumBasket : BigDecimal
+        - ownerPin : String
+        - openingHours : Map<DayOfWeek, OpeningHours>
+        - menu : List<MenuItem>
+        + Restaurant(id : String, name : String, cuisine : String, district : String, minimumBasket : BigDecimal, ownerPin : String, openingHours : Map<DayOfWeek, OpeningHours>, menu : List<MenuItem>)
+        + verifyOwnerPin(ownerPin : String) : boolean
+        + isOpenAt(clock : Clock) : boolean
+        + isOpenAt(dateTime : LocalDateTime) : boolean
+        + meetsMinimumBasket(subtotal : BigDecimal) : boolean
+        + addMenuItem(name : String, category : String, price : BigDecimal) : MenuItem
+        + changeItemPrice(itemId : String, newPrice : BigDecimal) : void
+        + setItemAvailability(itemId : String, available : boolean) : void
+        + findItem(itemId : String) : MenuItem
+        + getItem(itemId : String) : MenuItem
+        + hasItem(item : MenuItem) : boolean
+        + menuByCategory() : Map<String, List<MenuItem>>
+        + matches(cuisineFilter : String, districtFilter : String) : boolean
+        + id() : String
+        + name() : String
+        + cuisine() : String
+        + district() : String
+        + minimumBasket() : BigDecimal
+        + ownerPin() : String
+        + openingHours() : Map<DayOfWeek, OpeningHours>
+        + menu() : List<MenuItem>
+    }
+
+    class OpeningHours {
+        - dayOfWeek : DayOfWeek
+        - openTime : LocalTime
+        - closeTime : LocalTime
+        + OpeningHours(dayOfWeek : DayOfWeek, openTime : LocalTime, closeTime : LocalTime)
+        + {static} parse(dayOfWeek : DayOfWeek, intervalText : String) : OpeningHours
+        + isOvernight() : boolean
+        + isOpenOnSameDay(time : LocalTime) : boolean
+        + isOpenCarryOverNextDay(time : LocalTime) : boolean
+        + dayOfWeek() : DayOfWeek
+        + openTime() : LocalTime
+        + closeTime() : LocalTime
+        + formatInterval() : String
+    }
+
+    class MenuItem {
+        - id : String
+        - name : String
+        - category : String
+        - price : BigDecimal
+        - available : boolean
+        + MenuItem(id : String, name : String, category : String, price : BigDecimal, available : boolean)
+        + MenuItem(id : String, name : String, category : String, price : BigDecimal)
+        + changePrice(newPrice : BigDecimal) : void
+        + setAvailable(available : boolean) : void
+        + id() : String
+        + name() : String
+        + category() : String
+        + price() : BigDecimal
+        + isAvailable() : boolean
+    }
+
+    class Cart {
+        - restaurant : Restaurant
+        - lines : Map<String, CartLine>
+        + Cart()
+        + addItem(fromRestaurant : Restaurant, item : MenuItem, quantity : int, clock : Clock) : void
+        + changeQuantity(itemId : String, newQuantity : int) : void
+        + removeItem(itemId : String) : void
+        + clear() : void
+        + validateReadyForCheckout(clock : Clock) : void
+        + isEmpty() : boolean
+        + restaurant() : Restaurant
+        + lines() : List<CartLine>
+        + subtotal() : BigDecimal
+        + totalWithFee(deliveryFee : BigDecimal) : BigDecimal
+        - findLine(itemId : String) : CartLine
+    }
+
+    class CartLine {
+        + {static} MIN_QUANTITY : int = 1
+        + {static} MAX_QUANTITY : int = 20
+        - item : MenuItem
+        - quantity : int
+        ~ CartLine(item : MenuItem, quantity : int)
+        ~ {static} requireValidQuantity(quantity : int) : void
+        ~ changeQuantity(newQuantity : int) : void
+        + item() : MenuItem
+        + quantity() : int
+        + lineTotal() : BigDecimal
+    }
+}
+
+' Generalization arrows (SOLID — LSP)
+PlatformParticipant <|-- Customer
+PlatformParticipant <|-- RestaurantOwner
+PlatformParticipant <|-- Courier
+
+' Reference & creation relationships
+Customer --> DeliveryAddress : - address
+Restaurant --> OpeningHours : - openingHours
+Restaurant --> MenuItem : - menu
+Restaurant ..> MenuItem : <<create>>
+Cart --> Restaurant : - restaurant
+Cart --> CartLine : - lines
+Cart ..> CartLine : <<create>>
+CartLine --> MenuItem : - item
+
+note top of PlatformParticipant
+  **SOLID — LSP:**
+  Customer, RestaurantOwner, and Courier
+  substitute uniformly as PlatformParticipant
+  for session identity & audit logging (F18).
+end note
+
+note right of Restaurant
+  **GRASP — Information Expert & Creator; SOLID — SRP:**
+  - Owns openingHours, minimumBasket, ownerPin, and menu.
+  - Enforces BR-10 (isOpenAt using injected Clock, checking
+    today + yesterday's overnight carry-over) and BR-11
+    (meetsMinimumBasket).
+  - Creates new MenuItems with next sequential itemId (F8).
+end note
+
+note right of OpeningHours
+  **GRASP — Information Expert; SOLID — SRP:**
+  Encapsulates daily & past-midnight intervals
+  (e.g. 11:00-02:00 -> closeTime < openTime, BR-10).
+end note
+
+note bottom of Cart
+  **GRASP — Information Expert, Creator & High Cohesion:**
+  - Enforces BR-2 (one restaurant), BR-3 (merge lines),
+    BR-10 (restaurant open), BR-17 (item available),
+    and BR-5 (subtotal calculation).
+  - CartLine constructor/mutator are package-private (~)
+    so BR-1 (1..20) cannot be bypassed outside Cart.
+end note
+
+note right of Courier
+  **GRASP — Information Expert:**
+  Enforces BR-16 (at most one activeOrderNumber;
+  refuses goOffline() when holding an active job)
+  and BR-15 (updates currentDistrict on delivery).
+end note
+@enduml
