@@ -1,0 +1,85 @@
+@startuml dsd-customer-browse
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Place Order / Browse: listRestaurants & viewMenu (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CustomerController" as Ctrl
+participant "restRepo : RestaurantRepository" as RestRepo
+participant "restaurant : Restaurant" as Rest
+participant "summary : RestaurantSummary" as Sum
+participant "logger : AuditLogger" as Log
+participant "formatter : ConsoleFormatter" as Fmt
+
+== System Operation 3: listRestaurants ==
+UI -> Ctrl : listRestaurants(cuisine : String, district : String) : List<RestaurantSummary>
+activate Ctrl
+Ctrl -> RestRepo : findAll() : List<Restaurant>
+activate RestRepo
+RestRepo --> Ctrl : restaurants
+deactivate RestRepo
+
+loop for each restaurant
+    Ctrl -> Rest : matches(cuisineFilter : String, districtFilter : String) : boolean
+    activate Rest
+    Rest --> Ctrl : matching
+    deactivate Rest
+    opt matching [F3]
+        Ctrl -> Rest : isOpenAt(clock : Clock) : boolean
+        activate Rest
+        note right of Rest
+          **GRASP Information Expert:**
+          Restaurant knows its openingHours,
+          incl. yesterday's overnight interval
+          (11:00-02:00) — BR-10.
+        end note
+        Rest --> Ctrl : open
+        deactivate Rest
+        Ctrl -> Sum ** : <<create>> RestaurantSummary(id : String, name : String, cuisine : String, district : String, minimumBasket : BigDecimal, open : boolean)
+    end
+end
+Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+Ctrl --> UI : summaries
+deactivate Ctrl
+
+UI -> Fmt : restaurantList(restaurants : List<RestaurantSummary>) : String
+activate Fmt
+note right of Fmt
+  Empty list -> polite message (F3).
+  OPEN / CLOSED and minimum basket
+  shown per line (F2, F9).
+end note
+Fmt --> UI : text
+deactivate Fmt
+
+== System Operation 4: viewMenu ==
+UI -> Ctrl : viewMenu(restaurantId : String) : Restaurant
+activate Ctrl
+Ctrl -> RestRepo : findById(restaurantId : String) : Restaurant
+activate RestRepo
+RestRepo --> Ctrl : restaurant (null if unknown)
+deactivate RestRepo
+alt restaurant == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalArgumentException("Unknown restaurant: " + restaurantId)
+else restaurant found
+    Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+    Ctrl --> UI : restaurant
+end
+deactivate Ctrl
+
+UI -> Fmt : menu(restaurant : Restaurant) : String
+activate Fmt
+Fmt -> Rest : menuByCategory() : Map<String, List<MenuItem>>
+activate Rest
+Rest --> Fmt : grouped items
+deactivate Rest
+note right of Fmt
+  Prices "%.2f TL" (BR-5) and
+  "unavailable" marker (BR-17).
+end note
+Fmt --> UI : text
+deactivate Fmt
+@enduml

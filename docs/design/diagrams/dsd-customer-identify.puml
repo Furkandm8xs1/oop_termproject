@@ -1,0 +1,96 @@
+@startuml dsd-customer-identify
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Place Order / Identify Customer: registerCustomer & loginCustomer (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CustomerController" as Ctrl
+participant "districtRepo : DistrictRepository" as DistRepo
+participant "address : DeliveryAddress" as Addr
+participant "customer : Customer" as Cust
+participant "customerRepo : CustomerRepository" as CustRepo
+participant "cart : Cart" as Cart
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  receives the customer system events from the UI
+  and remembers the active customer and the cart.
+end note
+
+== System Operation 1: registerCustomer ==
+UI -> Ctrl : registerCustomer(name : String, email : String, district : String, street : String) : Customer
+activate Ctrl
+
+Ctrl -> DistRepo : isKnownDistrict(name : String) : boolean
+activate DistRepo
+DistRepo --> Ctrl : known
+deactivate DistRepo
+
+alt !known [BR-4]
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalArgumentException("Unknown district: " + district)
+else district in districts.json
+    Ctrl -> Addr ** : <<create>> DeliveryAddress(district : String, street : String)
+    Ctrl -> Cust ** : <<create>> Customer(name : String, email : String, address : DeliveryAddress)
+    note right of Cust
+      **GRASP Information Expert:**
+      Customer validates its own e-mail
+      (one "@", no spaces) — BR-8 format.
+      **GRASP Creator:** the controller has
+      the initializing data.
+    end note
+
+    alt name blank / e-mail invalid / street blank
+        Cust --> Ctrl : throw IllegalArgumentException
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : propagate exception (caught by UI, BR-9)
+    else valid customer
+        Ctrl -> CustRepo : existsByEmail(email : String) : boolean
+        activate CustRepo
+        CustRepo --> Ctrl : exists
+        deactivate CustRepo
+
+        alt exists [BR-8 uniqueness]
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : throw IllegalStateException("A customer with e-mail " + email + " already exists")
+        else new e-mail
+            Ctrl -> CustRepo : save(customer : Customer) : void
+            activate CustRepo
+            note right of CustRepo
+              **SOLID DIP / BR-18:**
+              persisted at once to
+              data/state/customers.json.
+            end note
+            CustRepo --> Ctrl : void
+            deactivate CustRepo
+            Ctrl -> Ctrl : activeCustomer = customer
+            Ctrl -> Cart ** : <<create>> Cart()
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : customer
+        end
+    end
+end
+deactivate Ctrl
+
+== System Operation 2: loginCustomer ==
+UI -> Ctrl : loginCustomer(email : String) : Customer
+activate Ctrl
+Ctrl -> CustRepo : findByEmail(email : String) : Customer
+activate CustRepo
+CustRepo --> Ctrl : customer (null if unknown)
+deactivate CustRepo
+
+alt customer == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalArgumentException("No customer with e-mail " + email)
+else registered customer
+    Ctrl -> Ctrl : activeCustomer = customer
+    Ctrl -> Cart ** : <<create>> Cart()
+    Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+    Ctrl --> UI : customer
+end
+deactivate Ctrl
+@enduml

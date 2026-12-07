@@ -1,0 +1,102 @@
+@startuml dsd-customer-add-item
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Place Order / Manage Cart: addItem (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CustomerController" as Ctrl
+participant "restRepo : RestaurantRepository" as RestRepo
+participant "restaurant : Restaurant" as Rest
+participant "item : MenuItem" as Item
+participant "cart : Cart" as Cart
+participant "line : CartLine" as Line
+participant "feeCalc : DeliveryFeeCalculator" as Fee
+participant "summary : CartSummary" as Sum
+participant "logger : AuditLogger" as Log
+
+== System Operation 5: addItem ==
+UI -> Ctrl : addItem(itemId : String, quantity : int) : CartSummary
+activate Ctrl
+
+alt activeCustomer == null [BR-4: the fee needs the delivery district]
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a customer first")
+else customer logged in
+    Ctrl -> RestRepo : findByItemId(itemId : String) : Restaurant
+    activate RestRepo
+    RestRepo --> Ctrl : restaurant (null if no menu has the item)
+    deactivate RestRepo
+
+    alt restaurant == null
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Unknown menu item: " + itemId)
+    else item found
+        Ctrl -> Rest : getItem(itemId : String) : MenuItem
+        activate Rest
+        Rest --> Ctrl : item
+        deactivate Rest
+
+        Ctrl -> Cart : addItem(fromRestaurant : Restaurant, item : MenuItem, quantity : int, clock : Clock) : void
+        activate Cart
+        note right of Cart
+          **GRASP Information Expert & Creator:**
+          Cart enforces BR-1 (1..20), BR-2 (one restaurant),
+          BR-3 (one line per item), BR-10 (open), BR-17
+          (available). All checks run before any change,
+          so a refusal leaves the cart unchanged.
+        end note
+        Cart -> Rest : isOpenAt(clock : Clock) : boolean
+        activate Rest
+        Rest --> Cart : open
+        deactivate Rest
+        Cart -> Item : isAvailable() : boolean
+        activate Item
+        Item --> Cart : available
+        deactivate Item
+
+        alt closed / unavailable / bad quantity / other restaurant
+            Cart --> Ctrl : throw IllegalArgumentException / IllegalStateException
+            deactivate Cart
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : propagate exception (caught by UI, BR-9)
+        else accepted
+            activate Cart
+            alt item already in the cart [BR-3]
+                Cart -> Line : changeQuantity(newQuantity : int) : void
+            else new item
+                Cart -> Line ** : <<create>> CartLine(item : MenuItem, quantity : int)
+            end
+            Cart --> Ctrl : void
+            deactivate Cart
+
+            Ctrl -> Ctrl : summarizeCart() : CartSummary
+            activate Ctrl
+            Ctrl -> Fee : calculateFee(restaurantDistrict : String, deliveryDistrict : String) : BigDecimal
+            activate Fee
+            note right of Fee
+              **GRASP Pure Fabrication:**
+              15.00 + 7.00 x started km
+              (DistrictRepository) — BR-12.
+            end note
+            Fee --> Ctrl : deliveryFee
+            deactivate Fee
+            Ctrl -> Cart : totalWithFee(deliveryFee : BigDecimal) : BigDecimal
+            activate Cart
+            Cart --> Ctrl : total
+            deactivate Cart
+            Ctrl -> Sum ** : <<create>> CartSummary(restaurantName : String, lines : List<CartLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal)
+            deactivate Ctrl
+
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : summary
+        end
+    end
+end
+deactivate Ctrl
+note over UI, Ctrl
+  changeQuantity, removeItem, clearCart and viewCart follow
+  the same pattern: Cart does the rule, summarizeCart() builds the result.
+end note
+@enduml

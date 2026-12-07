@@ -1,0 +1,87 @@
+@startuml dsd-customer-orders
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Cancel Order & Track Orders: cancelOrder & listMyOrders (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CustomerController" as Ctrl
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "order : Order" as Ord
+participant "logger : AuditLogger" as Log
+participant "formatter : ConsoleFormatter" as Fmt
+
+== System Operation 7: cancelOrder ==
+UI -> Ctrl : cancelOrder(orderNumber : int) : Order
+activate Ctrl
+alt activeCustomer == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a customer first")
+else customer logged in
+    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+    activate OrderRepo
+    OrderRepo --> Ctrl : order (null if unknown)
+    deactivate OrderRepo
+
+    alt order == null
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Unknown order #" + orderNumber)
+    else order exists
+        Ctrl -> Ord : cancel(customerEmail : String) : void
+        activate Ord
+        note right of Ord
+          **GRASP Information Expert:**
+          Order owns its status: only its own
+          customer, only while PLACED (BR-13),
+          PLACED -> CANCELLED (BR-14).
+        end note
+        alt other customer's order / status != PLACED
+            Ord --> Ctrl : throw IllegalArgumentException / IllegalStateException
+            deactivate Ord
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : propagate exception (caught by UI, BR-9)
+        else PLACED order of this customer
+            activate Ord
+            Ord --> Ctrl : void (status = CANCELLED)
+            deactivate Ord
+            Ctrl -> OrderRepo : save(order : Order) : void
+            activate OrderRepo
+            OrderRepo --> Ctrl : void (BR-18)
+            deactivate OrderRepo
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : order
+        end
+    end
+end
+deactivate Ctrl
+
+== System Operation 8: listMyOrders ==
+UI -> Ctrl : listMyOrders() : List<Order>
+activate Ctrl
+alt activeCustomer == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a customer first")
+else customer logged in
+    Ctrl -> OrderRepo : findByCustomerEmail(customerEmail : String) : List<Order>
+    activate OrderRepo
+    note right of OrderRepo
+      Orders of earlier sessions too:
+      restored at start-up (BR-18, F7).
+    end note
+    OrderRepo --> Ctrl : orders
+    deactivate OrderRepo
+    Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+    Ctrl --> UI : orders
+end
+deactivate Ctrl
+
+UI -> Fmt : orderHistory(orders : List<Order>) : String
+activate Fmt
+note right of Fmt
+  Each line: number, restaurant, status,
+  total and assigned courier id (F16).
+end note
+Fmt --> UI : text
+deactivate Fmt
+@enduml

@@ -1,0 +1,117 @@
+@startuml dsd-customer-place-order
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Place Order: placeOrder (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CustomerController" as Ctrl
+participant "feeCalc : DeliveryFeeCalculator" as Fee
+participant "Order" as OrderCls
+participant "cart : Cart" as Cart
+participant "restaurant : Restaurant" as Rest
+participant "numbers : OrderNumberGenerator" as Gen
+participant "OrderLine" as LineCls
+participant "order : Order" as Ord
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "logger : AuditLogger" as Log
+participant "formatter : ConsoleFormatter" as Fmt
+
+== System Operation 6: placeOrder ==
+UI -> Ctrl : placeOrder() : Order
+activate Ctrl
+
+alt activeCustomer == null [BR-4]
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a customer first")
+else customer logged in
+    Ctrl -> Ctrl : currentDeliveryFee() : BigDecimal
+    activate Ctrl
+    opt cart not empty
+        Ctrl -> Fee : calculateFee(restaurantDistrict : String, deliveryDistrict : String) : BigDecimal
+        activate Fee
+        Fee --> Ctrl : deliveryFee
+        deactivate Fee
+    end
+    deactivate Ctrl
+
+    Ctrl -> OrderCls : place(numbers : OrderNumberGenerator, customer : Customer, cart : Cart, deliveryFee : BigDecimal, clock : Clock) : Order
+    activate OrderCls
+    note right of OrderCls
+      **GRASP Information Expert & Creator:**
+      Order checks every checkout rule first, and
+      only then takes a number (failure atomicity):
+      BR-4 non-empty cart, BR-10 open, BR-17 all items
+      available, BR-11 minimum basket.
+    end note
+    OrderCls -> Cart : validateReadyForCheckout(clock : Clock) : void
+    activate Cart
+    Cart --> OrderCls : void
+    deactivate Cart
+    OrderCls -> Cart : restaurant() : Restaurant
+    activate Cart
+    Cart --> OrderCls : restaurant
+    deactivate Cart
+    OrderCls -> Cart : subtotal() : BigDecimal
+    activate Cart
+    Cart --> OrderCls : subtotal
+    deactivate Cart
+    OrderCls -> Rest : meetsMinimumBasket(subtotal : BigDecimal) : boolean
+    activate Rest
+    Rest --> OrderCls : enough
+    deactivate Rest
+
+    alt empty / closed / item unavailable / below minimum basket
+        OrderCls --> Ctrl : throw IllegalStateException
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : propagate exception (cart and numbers unchanged, BR-9)
+    else all rules hold
+        OrderCls -> Gen : next() : int
+        activate Gen
+        note right of Gen
+          **GRASP Pure Fabrication:**
+          unique, increasing number,
+          seeded after restart — BR-6.
+        end note
+        Gen --> OrderCls : number
+        deactivate Gen
+        loop for each cartLine
+            OrderCls -> LineCls : snapshotOf(line : CartLine) : OrderLine
+            activate LineCls
+            note right of LineCls
+              **BR-7 / BR-17 snapshot (Creator):**
+              copies id, name, unit price,
+              quantity, line total — no
+              reference to MenuItem.
+            end note
+            LineCls --> OrderCls : orderLine
+            deactivate LineCls
+        end
+        OrderCls -> Ord ** : <<create>> Order(number : int, status : OrderStatus, customer : Customer,\nrestaurantId : String, restaurantName : String, restaurantDistrict : String,\nlines : List<OrderLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal,\nplacedAt : LocalDateTime, preparationMinutes : Integer, rejectionReason : String, assignedCourierId : String)
+        OrderCls -> Cart : clear() : void
+        OrderCls --> Ctrl : order
+        deactivate OrderCls
+
+        Ctrl -> OrderRepo : save(order : Order) : void
+        activate OrderRepo
+        note right of OrderRepo
+          **SOLID DIP / BR-18:** written to
+          data/state/orders.json at once
+          (see dsd-dal-order-persistence).
+        end note
+        OrderRepo --> Ctrl : void
+        deactivate OrderRepo
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : order
+    end
+end
+deactivate Ctrl
+
+opt order placed
+    UI -> Fmt : receipt(order : Order) : String
+    activate Fmt
+    Fmt --> UI : text (number, status PLACED, lines, fee, total)
+    deactivate Fmt
+end
+@enduml
