@@ -1,0 +1,118 @@
+@startuml dsd-dal-startup-restore
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+
+title Design Sequence Diagram — Start-up: Wire Tiers & Restore State (BR-18, --time) (D5)
+
+participant "App" as App
+participant "store : JsonFileStore" as Store
+participant "districtRepo : JsonDistrictRepository" as DistRepo
+participant "restRepo : JsonRestaurantRepository" as RestRepo
+participant "courierRepo : JsonCourierRepository" as CourRepo
+participant "customerRepo : JsonCustomerRepository" as CustRepo
+participant "orderRepo : JsonOrderRepository" as OrderRepo
+participant "numbers : OrderNumberGenerator" as Gen
+participant "ui : ConsoleUI" as UI
+
+note over App
+  **Composition Root (D6):** the only place that
+  names concrete DAL classes. Every collaborator
+  is passed in through a constructor (DI).
+end note
+
+[-> App : main(args : String[]) : void
+activate App
+App -> App : createClock(args : String[]) : Clock
+note right of App
+  no --time: Clock.systemDefaultZone()
+  --time=2026-11-20T21:30: Clock.offset(...)
+  so the clock starts there and keeps running.
+end note
+
+App -> Store ** : <<create>> JsonFileStore()
+App -> DistRepo ** : <<create>> JsonDistrictRepository(store : JsonFileStore, mapper : DistrictJsonMapper, referenceFile : Path)
+App -> RestRepo ** : <<create>> JsonRestaurantRepository(store : JsonFileStore, mapper : RestaurantJsonMapper, referenceFile : Path, menuStateFile : Path)
+App -> CourRepo ** : <<create>> JsonCourierRepository(store : JsonFileStore, mapper : CourierJsonMapper, referenceFile : Path, stateFile : Path)
+App -> CustRepo ** : <<create>> JsonCustomerRepository(store : JsonFileStore, mapper : CustomerJsonMapper, stateFile : Path)
+App -> OrderRepo ** : <<create>> JsonOrderRepository(store : JsonFileStore, mapper : OrderJsonMapper, customers : CustomerRepository, stateFile : Path)
+
+group try [load everything before any controller exists]
+    App -> DistRepo : load() : void
+    activate DistRepo
+    DistRepo -> Store : readRequired(file : Path) : JsonObject
+    DistRepo --> App : void
+    deactivate DistRepo
+
+    App -> RestRepo : load() : void
+    activate RestRepo
+    RestRepo -> Store : readRequired(file : Path) : JsonObject
+    RestRepo -> Store : readOptional(file : Path) : JsonObject
+    note right of Store
+      null = file missing = "nothing yet":
+      reference menus / start districts are used.
+    end note
+    RestRepo --> App : void
+    deactivate RestRepo
+
+    App -> CourRepo : load() : void
+    activate CourRepo
+    CourRepo -> Store : readRequired(file : Path) : JsonObject
+    CourRepo -> Store : readOptional(file : Path) : JsonObject
+    CourRepo --> App : void
+    deactivate CourRepo
+
+    App -> CustRepo : load() : void
+    activate CustRepo
+    CustRepo -> Store : readOptional(file : Path) : JsonObject
+    CustRepo --> App : void
+    deactivate CustRepo
+
+    App -> OrderRepo : load() : void
+    activate OrderRepo
+    note right of OrderRepo
+      Customers are loaded first because every
+      stored order is linked to its Customer
+      (see dsd-dal-order-persistence).
+    end note
+    OrderRepo -> Store : readOptional(file : Path) : JsonObject
+    OrderRepo --> App : void
+    deactivate OrderRepo
+
+else DataAccessException (missing reference file, malformed JSON, missing field, unknown reference)
+    App ->] : System.err.println("Cannot start: " + e.getMessage())
+    note right of App
+      **BR-18:** damaged state is reported and the
+      program stops. No controller was created,
+      so no partial data can be used.
+    end note
+    [<-- App : exit(1)
+end
+
+App -> OrderRepo : maxOrderNumber() : int
+OrderRepo --> App : maxNumber
+App -> Gen ** : <<create>> OrderNumberGenerator(firstNumber : int)
+note right of Gen
+  firstNumber = maxNumber + 1,
+  or 1001 when there are no orders
+  (BR-6 stays increasing after restart).
+end note
+
+App -> App : <<create>> FileAuditLogger(logFile : Path, clock : Clock)
+App -> App : <<create>> DeliveryFeeCalculator(districtRepo : DistrictRepository)
+App -> App : <<create>> CourierDispatcher(courierRepo : CourierRepository, orderRepo : OrderRepository, districtRepo : DistrictRepository)
+App -> App : <<create>> CustomerController / OwnerController / CourierController (repositories, services, logger, clock)
+note right of App
+  **SOLID — DIP:** controllers and services
+  receive the Json... objects typed as the
+  domain interfaces (CustomerRepository, ...).
+end note
+
+App -> UI ** : <<create>> ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter)
+App -> UI : run() : void
+activate UI
+UI --> App : void (user typed exit)
+deactivate UI
+deactivate App
+@enduml

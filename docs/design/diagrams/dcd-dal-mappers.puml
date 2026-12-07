@@ -1,0 +1,109 @@
+@startuml dcd-dal-mappers
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 50
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 6: DAL Field-by-Field JSON Mappers)
+
+package "foodflow.dal" {
+
+    class CustomerJsonMapper {
+        + CustomerJsonMapper()
+        + toJson(customer : Customer) : JsonObject
+        + fromJson(json : JsonObject) : Customer
+    }
+
+    class RestaurantJsonMapper {
+        + RestaurantJsonMapper()
+        + fromJson(reference : JsonObject, storedMenu : JsonArray) : Restaurant
+        + menuToJson(restaurant : Restaurant) : JsonArray
+        - menuItemToJson(item : MenuItem) : JsonObject
+        - menuItemFromJson(json : JsonObject) : MenuItem
+        - openingHoursFromJson(json : JsonObject) : Map<DayOfWeek, OpeningHours>
+    }
+
+    class OrderJsonMapper {
+        + OrderJsonMapper()
+        + toJson(order : Order) : JsonObject
+        + fromJson(json : JsonObject, customer : Customer) : Order
+        + customerEmailOf(json : JsonObject) : String
+        - lineToJson(line : OrderLine) : JsonObject
+        - lineFromJson(json : JsonObject) : OrderLine
+    }
+
+    class CourierJsonMapper {
+        + CourierJsonMapper()
+        + fromJson(reference : JsonObject, storedState : JsonObject) : Courier
+        + stateToJson(courier : Courier) : JsonObject
+    }
+
+    class DistrictJsonMapper {
+        + DistrictJsonMapper()
+        + districtsFromJson(root : JsonObject) : List<District>
+        + distancesFromJson(root : JsonObject) : List<DistrictDistance>
+    }
+
+    class JsonFieldReader <<Pure Fabrication>> {
+        - JsonFieldReader()
+        + {static} requireString(json : JsonObject, field : String) : String
+        + {static} requireDecimal(json : JsonObject, field : String) : BigDecimal
+        + {static} requireInt(json : JsonObject, field : String) : int
+        + {static} requireBoolean(json : JsonObject, field : String) : boolean
+        + {static} requireArray(json : JsonObject, field : String) : JsonArray
+        + {static} requireObject(json : JsonObject, field : String) : JsonObject
+        + {static} optionalString(json : JsonObject, field : String) : String
+        + {static} optionalInteger(json : JsonObject, field : String) : Integer
+    }
+}
+
+' 2 rows x 3 columns layout for 100% zoom readability
+CustomerJsonMapper -[hidden]right- OrderJsonMapper
+OrderJsonMapper -[hidden]right- RestaurantJsonMapper
+CustomerJsonMapper -[hidden]down- CourierJsonMapper
+OrderJsonMapper -[hidden]down- JsonFieldReader
+RestaurantJsonMapper -[hidden]down- DistrictJsonMapper
+CourierJsonMapper -[hidden]right- JsonFieldReader
+JsonFieldReader -[hidden]right- DistrictJsonMapper
+
+CustomerJsonMapper ..> JsonFieldReader
+OrderJsonMapper ..> JsonFieldReader
+RestaurantJsonMapper ..> JsonFieldReader
+CourierJsonMapper ..> JsonFieldReader
+DistrictJsonMapper ..> JsonFieldReader
+
+note top of OrderJsonMapper
+  **Explicit field-by-field mapping (Section 7):**
+  number, status, customerEmail, restaurantId/Name/District,
+  lines[itemId, itemName, unitPrice, quantity, lineTotal],
+  subtotal, deliveryFee, total, placedAt, preparationMinutes,
+  rejectionReason, assignedCourierId.
+  Money stored as string ("29.00") to preserve BigDecimal scale.
+  Rebuilds via Order.restore(...) keeping stored fee/prices (BR-7, BR-17).
+end note
+
+note top of RestaurantJsonMapper
+  Reads ownerPin, minimumBasket, openingHours
+  ("HH:MM-HH:MM") & menu[].available from restaurants.json.
+  Ignores reference deliveryFee (BR-12).
+  Overlays data/state/menus.json when present (F8, BR-18).
+end note
+
+note bottom of CourierJsonMapper
+  Merges couriers.json (id, name, district, pin)
+  with data/state/couriers.json (online,
+  currentDistrict, activeOrderNumber).
+  Null state -> offline in start district.
+end note
+
+note bottom of JsonFieldReader
+  **GRASP — High Cohesion; Pure Fabrication:**
+  Single place detecting damaged state (BR-18):
+  missing or wrongly typed field throws
+  DataAccessException naming the field.
+  Stateless (zero static mutable state).
+end note
+@enduml

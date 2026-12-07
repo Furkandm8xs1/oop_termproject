@@ -1,0 +1,96 @@
+@startuml dcd-repository-interfaces
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 45
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 4: Repository & Logger Interfaces owned by the Domain)
+
+package "foodflow.domain.repositories" {
+
+    interface CustomerRepository <<interface>> {
+        + findByEmail(email : String) : Customer
+        + existsByEmail(email : String) : boolean
+        + findAll() : List<Customer>
+        + save(customer : Customer) : void
+    }
+
+    interface RestaurantRepository <<interface>> {
+        + findById(restaurantId : String) : Restaurant
+        + findAll() : List<Restaurant>
+        + save(restaurant : Restaurant) : void
+    }
+
+    interface OrderRepository <<interface>> {
+        + findByNumber(orderNumber : int) : Order
+        + findByRestaurantId(restaurantId : String) : List<Order>
+        + findByCustomerEmail(customerEmail : String) : List<Order>
+        + findAll() : List<Order>
+        + save(order : Order) : void
+        + maxOrderNumber() : int
+        + enqueueWaitingOrder(orderNumber : int) : void
+        + dequeueWaitingOrder() : Order
+        + waitingOrderNumbers() : List<Integer>
+    }
+
+    interface CourierRepository <<interface>> {
+        + findById(courierId : String) : Courier
+        + findAll() : List<Courier>
+        + save(courier : Courier) : void
+    }
+
+    interface DistrictRepository <<interface>> {
+        + findByName(name : String) : District
+        + isKnownDistrict(name : String) : boolean
+        + findAll() : List<District>
+        + distanceKm(fromDistrict : String, toDistrict : String) : double
+    }
+
+    interface AuditLogger <<interface>> {
+        + logOperation(actor : String, op : String, detail : String) : void
+        + logRefusal(actor : String, op : String, reason : String) : void
+    }
+}
+
+' 2 rows x 3 columns for 100% zoom readability
+CustomerRepository -[hidden]right- RestaurantRepository
+RestaurantRepository -[hidden]right- OrderRepository
+CustomerRepository -[hidden]down- CourierRepository
+RestaurantRepository -[hidden]down- DistrictRepository
+OrderRepository -[hidden]down- AuditLogger
+CourierRepository -[hidden]right- DistrictRepository
+DistrictRepository -[hidden]right- AuditLogger
+
+note top of CustomerRepository
+  **SOLID — DIP:** the domain owns these interfaces;
+  foodflow.dal implements them (Parts 5a–5b).
+  Controllers and services depend only on
+  the interfaces, never on JSON or files.
+end note
+
+note top of OrderRepository
+  **SOLID — ISP:** one narrow interface per aggregate.
+  find...() returns null when nothing matches.
+  The FIFO waiting queue (BR-15) is stored with
+  orders: enqueue / dequeue persist at once (BR-18).
+  maxOrderNumber() seeds OrderNumberGenerator (BR-6).
+end note
+
+note bottom of DistrictRepository
+  **GRASP — Protected Variations:**
+  distanceKm() is a pure lookup in the reference
+  distance table (same district: sameDistrictKm).
+  Fee formula (BR-12) stays in DeliveryFeeCalculator;
+  nearest-courier choice (BR-15) in CourierDispatcher.
+end note
+
+note bottom of AuditLogger
+  **SOLID — DIP / GRASP — Indirection:**
+  Controllers log every operation and
+  every refusal (F18) without knowing
+  the file logs/foodflow.log.
+end note
+@enduml

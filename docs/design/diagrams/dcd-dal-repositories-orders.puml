@@ -1,0 +1,125 @@
+@startuml dcd-dal-repositories-orders
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 55
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 5a: DAL Customer, Restaurant & Order Repositories)
+
+package "foodflow.domain.repositories" {
+    interface CustomerRepository <<interface>>
+    interface RestaurantRepository <<interface>>
+    interface OrderRepository <<interface>>
+}
+
+package "foodflow.dal" {
+
+    class JsonCustomerRepository {
+        - store : JsonFileStore
+        - mapper : CustomerJsonMapper
+        - stateFile : Path
+        - customersByEmail : Map<String, Customer>
+        + JsonCustomerRepository(store : JsonFileStore, mapper : CustomerJsonMapper, stateFile : Path)
+        + load() : void
+        + findByEmail(email : String) : Customer
+        + existsByEmail(email : String) : boolean
+        + findAll() : List<Customer>
+        + save(customer : Customer) : void
+        - writeAll() : void
+    }
+
+    class JsonRestaurantRepository {
+        - store : JsonFileStore
+        - mapper : RestaurantJsonMapper
+        - referenceFile : Path
+        - menuStateFile : Path
+        - restaurantsById : Map<String, Restaurant>
+        + JsonRestaurantRepository(store : JsonFileStore, mapper : RestaurantJsonMapper, referenceFile : Path, menuStateFile : Path)
+        + load() : void
+        + findById(restaurantId : String) : Restaurant
+        + findAll() : List<Restaurant>
+        + save(restaurant : Restaurant) : void
+        - writeMenus() : void
+    }
+
+    class JsonOrderRepository {
+        - store : JsonFileStore
+        - mapper : OrderJsonMapper
+        - customers : CustomerRepository
+        - stateFile : Path
+        - ordersByNumber : Map<Integer, Order>
+        - waitingQueue : Deque<Integer>
+        + JsonOrderRepository(store : JsonFileStore, mapper : OrderJsonMapper, customers : CustomerRepository, stateFile : Path)
+        + load() : void
+        + findByNumber(orderNumber : int) : Order
+        + findByRestaurantId(restaurantId : String) : List<Order>
+        + findByCustomerEmail(customerEmail : String) : List<Order>
+        + findAll() : List<Order>
+        + save(order : Order) : void
+        + maxOrderNumber() : int
+        + enqueueWaitingOrder(orderNumber : int) : void
+        + dequeueWaitingOrder() : Order
+        + waitingOrderNumbers() : List<Integer>
+        - writeAll() : void
+    }
+
+    class JsonFileStore <<Pure Fabrication>> {
+        - gson : Gson
+        + JsonFileStore()
+        + readRequired(file : Path) : JsonObject
+        + readOptional(file : Path) : JsonObject
+        + writeAtomically(file : Path, root : JsonObject) : void
+    }
+
+    class DataAccessException {
+        + DataAccessException(message : String)
+        + DataAccessException(message : String, cause : Throwable)
+    }
+}
+
+class RuntimeException
+hide RuntimeException members
+
+CustomerRepository <|.. JsonCustomerRepository
+RestaurantRepository <|.. JsonRestaurantRepository
+OrderRepository <|.. JsonOrderRepository
+RuntimeException <|-- DataAccessException
+
+JsonOrderRepository --> CustomerRepository : - customers
+JsonCustomerRepository --> JsonFileStore : - store
+JsonRestaurantRepository --> JsonFileStore : - store
+JsonOrderRepository --> JsonFileStore : - store
+JsonFileStore ..> DataAccessException : <<throws>>
+
+JsonCustomerRepository -[hidden]right- JsonRestaurantRepository
+JsonRestaurantRepository -[hidden]down- JsonOrderRepository
+
+note right of JsonFileStore
+  **GRASP — Pure Fabrication; SOLID — SRP:**
+  Only class that touches files: UTF-8 read,
+  parse to JsonObject tree, and atomic write
+  (temp file + ATOMIC_MOVE).
+  readOptional() returns null if missing (BR-18);
+  malformed JSON throws DataAccessException.
+  No gson.toJson(domainObject) anywhere.
+end note
+
+note right of JsonOrderRepository
+  **BR-18 — no partial data:** load() parses all
+  orders into local collections first and assigns
+  fields only if every entry is valid. Unknown
+  customers, duplicate numbers or invalid queue
+  entries throw DataAccessException.
+end note
+
+note left of JsonCustomerRepository
+  **SOLID — DIP & LSP:**
+  Realizes domain interfaces;
+  replaceable with in-memory
+  fakes in unit tests.
+  Zero business rules in DAL.
+end note
+@enduml

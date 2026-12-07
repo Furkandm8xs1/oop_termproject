@@ -1,0 +1,93 @@
+@startuml dcd-dal-repositories-delivery
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 55
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 5b: DAL Courier, District Repositories & Audit Logger)
+
+package "foodflow.domain.repositories" {
+    interface CourierRepository <<interface>>
+    interface DistrictRepository <<interface>>
+    interface AuditLogger <<interface>>
+}
+
+package "foodflow.dal" {
+
+    class JsonCourierRepository {
+        - store : JsonFileStore
+        - mapper : CourierJsonMapper
+        - referenceFile : Path
+        - stateFile : Path
+        - couriersById : Map<String, Courier>
+        + JsonCourierRepository(store : JsonFileStore, mapper : CourierJsonMapper, referenceFile : Path, stateFile : Path)
+        + load() : void
+        + findById(courierId : String) : Courier
+        + findAll() : List<Courier>
+        + save(courier : Courier) : void
+        - writeAll() : void
+    }
+
+    class JsonDistrictRepository {
+        - store : JsonFileStore
+        - mapper : DistrictJsonMapper
+        - referenceFile : Path
+        - districtsByName : Map<String, District>
+        - distances : List<DistrictDistance>
+        + JsonDistrictRepository(store : JsonFileStore, mapper : DistrictJsonMapper, referenceFile : Path)
+        + load() : void
+        + findByName(name : String) : District
+        + isKnownDistrict(name : String) : boolean
+        + findAll() : List<District>
+        + distanceKm(fromDistrict : String, toDistrict : String) : double
+    }
+
+    class FileAuditLogger {
+        - logFile : Path
+        - clock : Clock
+        + FileAuditLogger(logFile : Path, clock : Clock)
+        + logOperation(actor : String, op : String, detail : String) : void
+        + logRefusal(actor : String, op : String, reason : String) : void
+        - append(actor : String, op : String, status : String, text : String) : void
+    }
+
+    class JsonFileStore <<Pure Fabrication>>
+    hide JsonFileStore members
+}
+
+CourierRepository <|.. JsonCourierRepository
+DistrictRepository <|.. JsonDistrictRepository
+AuditLogger <|.. FileAuditLogger
+
+JsonCourierRepository --> JsonFileStore : - store
+JsonDistrictRepository --> JsonFileStore : - store
+
+JsonCourierRepository -[hidden]right- JsonDistrictRepository
+JsonDistrictRepository -[hidden]down- FileAuditLogger
+
+note bottom of JsonCourierRepository
+  Reads immutable data/couriers.json
+  and overlays data/state/couriers.json
+  (online, currentDistrict, activeOrderNumber).
+  Missing state -> all couriers offline
+  in their start district (BR-18).
+end note
+
+note top of JsonDistrictRepository
+  Reads immutable data/districts.json only.
+  Exposes symmetric distanceKm() lookup
+  (sameDistrictKm = 2.0) without embedding
+  BR-12 fee math or BR-15 courier choice.
+end note
+
+note bottom of FileAuditLogger
+  **SOLID — SRP / DIP:**
+  Appends one UTF-8 line per event to
+  logs/foodflow.log (F18):
+  timestamp | actor | op | OK/REFUSED | detail
+  Uses injected Clock so --time is respected.
+end note
+@enduml
