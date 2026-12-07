@@ -1,0 +1,143 @@
+@startuml dcd-ui-tier
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+set separator none
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 7: UI Tier — Console, Commands, Formatting & Composition Root)
+
+package "foodflow.ui" {
+
+    class App <<Composition Root>> {
+        - App()
+        + {static} main(args : String[]) : void
+        - {static} createClock(args : String[]) : Clock
+    }
+
+    class ConsoleUI {
+        - customerController : CustomerController
+        - ownerController : OwnerController
+        - courierController : CourierController
+        - formatter : ConsoleFormatter
+        - in : BufferedReader
+        - out : PrintStream
+        - activeRole : ActiveRole
+        + ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)
+        + run() : void
+        - execute(command : Command) : boolean
+        - prompt() : String
+        - handleLogin(command : Command) : void
+        - handleLogout() : void
+        - handleCustomerCommand(command : Command) : void
+        - handleOwnerCommand(command : Command) : void
+        - handleCourierCommand(command : Command) : void
+        - printHelp() : void
+    }
+
+    enum ActiveRole <<enumeration>> {
+        NONE
+        CUSTOMER
+        OWNER
+        COURIER
+    }
+
+    class Command {
+        - name : String
+        - arguments : List<String>
+        - options : Map<String, String>
+        - Command(name : String, arguments : List<String>, options : Map<String, String>)
+        + {static} parse(line : String) : Command
+        + name() : String
+        + arguments() : List<String>
+        + argument(index : int, label : String) : String
+        + intArgument(index : int, label : String) : int
+        + decimalArgument(index : int, label : String) : BigDecimal
+        + option(optionName : String) : String
+        + requiredOption(optionName : String) : String
+        + allowOnlyOptions(allowed : String[]) : void
+    }
+
+    class ConsoleFormatter {
+        + ConsoleFormatter()
+        + money(amount : BigDecimal) : String
+        + restaurantList(restaurants : List<RestaurantSummary>) : String
+        + menu(restaurant : Restaurant) : String
+        + cart(cart : CartSummary) : String
+        + receipt(order : Order) : String
+        + orderHistory(orders : List<Order>) : String
+        + restaurantOrders(orders : List<Order>) : String
+        + courierJob(order : Order) : String
+    }
+
+    class InvalidInputException {
+        + InvalidInputException(message : String)
+    }
+}
+
+package "foodflow.domain.controllers (Part 8)" {
+    class CustomerController
+    class OwnerController
+    class CourierController
+    class CartSummary <<record>>
+    class RestaurantSummary <<record>>
+}
+
+class RuntimeException
+hide RuntimeException members
+hide CustomerController members
+hide OwnerController members
+hide CourierController members
+hide CartSummary members
+hide RestaurantSummary members
+
+RuntimeException <|-- InvalidInputException
+
+App ..> ConsoleUI : <<create>>
+App ..> ConsoleFormatter : <<create>>
+ConsoleUI --> CustomerController : - customerController
+ConsoleUI --> OwnerController : - ownerController
+ConsoleUI --> CourierController : - courierController
+ConsoleUI --> ConsoleFormatter : - formatter
+ConsoleUI --> ActiveRole : - activeRole
+ConsoleUI ..> Command : parses each line
+Command ..> InvalidInputException : <<throws>>
+ConsoleFormatter ..> CartSummary : formats
+ConsoleFormatter ..> RestaurantSummary : formats
+
+note right of ConsoleUI
+  **GRASP — Low Coupling; SOLID — SRP:**
+  Reads a line, parses it (Command), forwards the
+  system event to the controller of the active role
+  and prints the formatted result. No business rules:
+  every refusal comes from the domain as an exception,
+  is caught in run() and shown in one line (BR-9).
+  activeRole only selects the prompt and the command set
+  (customer ali@x.com > / owner R01 > / courier C01 >).
+end note
+
+note bottom of Command
+  **GRASP — Pure Fabrication; High Cohesion:**
+  Checks only the shape of the input (missing
+  argument, not a number, unknown option).
+  Private constructor: a Command is never invalid.
+end note
+
+note bottom of ConsoleFormatter
+  **SOLID — SRP:** turns domain results into text
+  (amounts "%.2f TL", Locale.ROOT, BR-5).
+  Calculates nothing and prints nothing.
+end note
+
+note left of App
+  **Composition Root (DIP):** the only class that
+  knows the DAL classes; wires repositories,
+  Clock (--time), services, controllers and
+  ConsoleUI by constructor injection
+  (see dsd-dal-startup-restore).
+end note
+
+App -[hidden]down- ConsoleUI
+ConsoleUI -[hidden]right- Command
+Command -[hidden]down- InvalidInputException
+@enduml
