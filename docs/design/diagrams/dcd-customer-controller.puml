@@ -1,0 +1,109 @@
+@startuml dcd-customer-controller
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+set separator none
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 8: CustomerController & UI Read Models)
+
+package "foodflow.domain.controllers" {
+
+    class CustomerController <<Controller>> {
+        - customers : CustomerRepository
+        - restaurants : RestaurantRepository
+        - orders : OrderRepository
+        - districts : DistrictRepository
+        - feeCalculator : DeliveryFeeCalculator
+        - orderNumbers : OrderNumberGenerator
+        - logger : AuditLogger
+        - clock : Clock
+        - activeCustomer : Customer
+        - cart : Cart
+        + CustomerController(customers : CustomerRepository, restaurants : RestaurantRepository, orders : OrderRepository, districts : DistrictRepository, feeCalculator : DeliveryFeeCalculator, orderNumbers : OrderNumberGenerator, logger : AuditLogger, clock : Clock)
+        + registerCustomer(name : String, email : String, district : String, street : String) : Customer
+        + loginCustomer(email : String) : Customer
+        + logout() : void
+        + activeCustomer() : Customer
+        + listRestaurants(cuisine : String, district : String) : List<RestaurantSummary>
+        + viewMenu(restaurantId : String) : Restaurant
+        + addItem(itemId : String, quantity : int) : CartSummary
+        + changeQuantity(itemId : String, quantity : int) : CartSummary
+        + removeItem(itemId : String) : CartSummary
+        + clearCart() : void
+        + viewCart() : CartSummary
+        + placeOrder() : Order
+        + cancelOrder(orderNumber : int) : Order
+        + listMyOrders() : List<Order>
+        - requireActiveCustomer(op : String) : Customer
+        - summarizeCart() : CartSummary
+        - currentDeliveryFee() : BigDecimal
+        - actorLabel() : String
+    }
+
+    class CartSummary <<record>> {
+        - restaurantName : String
+        - lines : List<CartLine>
+        - subtotal : BigDecimal
+        - deliveryFee : BigDecimal
+        - total : BigDecimal
+        + CartSummary(restaurantName : String, lines : List<CartLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal)
+        + {static} empty() : CartSummary
+        + isEmpty() : boolean
+        + restaurantName() : String
+        + lines() : List<CartLine>
+        + subtotal() : BigDecimal
+        + deliveryFee() : BigDecimal
+        + total() : BigDecimal
+    }
+
+    class RestaurantSummary <<record>> {
+        - id : String
+        - name : String
+        - cuisine : String
+        - district : String
+        - minimumBasket : BigDecimal
+        - open : boolean
+        + RestaurantSummary(id : String, name : String, cuisine : String, district : String, minimumBasket : BigDecimal, open : boolean)
+        + id() : String
+        + name() : String
+        + cuisine() : String
+        + district() : String
+        + minimumBasket() : BigDecimal
+        + open() : boolean
+    }
+}
+
+CustomerController ..> CartSummary : <<create>>
+CustomerController ..> RestaurantSummary : <<create>>
+CartSummary -[hidden]right- RestaurantSummary
+
+note left of CustomerController
+  **GRASP — Controller (use-case controller for UC1–UC7):**
+  receives every customer system event from ConsoleUI,
+  finds the objects through the repositories, delegates
+  each rule to its Information Expert (Customer BR-8,
+  Cart BR-1..3/BR-10/BR-17, Restaurant BR-10/BR-11,
+  Order BR-4..7/BR-13/BR-14, DeliveryFeeCalculator BR-12),
+  saves the result (BR-18) and logs it (F18).
+  **Thin:** it contains no rule of its own except the
+  session check "a customer is logged in".
+  **SOLID — DIP:** depends only on interfaces of
+  foodflow.domain.repositories; tested with fakes
+  and Clock.fixed(...).
+  Session state (activeCustomer, cart) lives here,
+  not in the UI; the cart is not persisted (BR-18).
+end note
+
+note bottom of CartSummary
+  **Read model for the UI:** immutable snapshot of the
+  cart with the BR-12 fee already calculated, so the
+  UI never holds the mutable Cart (Low Coupling).
+end note
+
+note bottom of RestaurantSummary
+  **Read model for the UI:** open/closed is decided by
+  Restaurant.isOpenAt(clock) (BR-10) inside the
+  controller; the UI never needs the Clock.
+end note
+@enduml
