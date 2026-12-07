@@ -1,0 +1,112 @@
+@startuml dcd-domain-participants-districts
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 1: Participants, Addresses & Districts)
+
+package "foodflow.domain.model" {
+
+    abstract class PlatformParticipant <<abstract>> {
+        + {abstract} participantId() : String
+        + {abstract} roleName() : String
+        + auditLabel() : String
+    }
+
+    class Customer {
+        - name : String
+        - email : String
+        - address : DeliveryAddress
+        + Customer(name : String, email : String, address : DeliveryAddress)
+        + name() : String
+        + email() : String
+        + address() : DeliveryAddress
+        + participantId() : String
+        + roleName() : String
+        - {static} requireValidEmail(email : String) : String
+        - {static} hasValidEmailFormat(value : String) : boolean
+    }
+
+    class RestaurantOwner {
+        - restaurantId : String
+        - ownerPin : String
+        + RestaurantOwner(restaurantId : String, ownerPin : String)
+        + restaurantId() : String
+        + verifyPin(inputPin : String) : boolean
+        + participantId() : String
+        + roleName() : String
+    }
+
+    class Courier {
+        - id : String
+        - name : String
+        - pin : String
+        - currentDistrict : String
+        - online : boolean
+        - activeOrderNumber : Integer
+        + Courier(id : String, name : String, pin : String, startDistrict : String)
+        + Courier(id : String, name : String, pin : String, currentDistrict : String, online : boolean, activeOrderNumber : Integer)
+        + verifyPin(inputPin : String) : boolean
+        + isOnline() : boolean
+        + isFreeAndOnline() : boolean
+        + goOnline() : void
+        + goOffline() : void
+        + assignOrder(orderNumber : int) : void
+        + completeDelivery(orderNumber : int, deliveryDistrict : String) : void
+        + id() : String
+        + name() : String
+        + pin() : String
+        + currentDistrict() : String
+        + activeOrderNumber() : Integer
+        + participantId() : String
+        + roleName() : String
+    }
+
+    class DeliveryAddress {
+        - district : String
+        - street : String
+        + DeliveryAddress(district : String, street : String)
+        + district() : String
+        + street() : String
+        + toString() : String
+    }
+
+    class District {
+        - name : String
+        - sameDistrictKm : double
+        + District(name : String, sameDistrictKm : double)
+        + name() : String
+        + sameDistrictKm() : double
+    }
+
+    class DistrictDistance {
+        - fromDistrict : String
+        - toDistrict : String
+        - distanceKm : double
+        + DistrictDistance(fromDistrict : String, toDistrict : String, distanceKm : double)
+        + fromDistrict() : String
+        + toDistrict() : String
+        + distanceKm() : double
+    }
+}
+
+PlatformParticipant <|-- Customer
+PlatformParticipant <|-- RestaurantOwner
+PlatformParticipant <|-- Courier
+Customer --> DeliveryAddress : - address
+
+note left of PlatformParticipant
+  **SOLID — LSP:**
+  Customer, RestaurantOwner, and Courier
+  substitute uniformly as PlatformParticipant
+  for session identity & audit logging (F18).
+end note
+
+note bottom of Courier
+  **GRASP — Information Expert:**
+  Enforces BR-16 (at most one activeOrderNumber;
+  refuses goOffline() when holding an active job)
+  and BR-15 (updates currentDistrict on delivery).
+end note
+@enduml
