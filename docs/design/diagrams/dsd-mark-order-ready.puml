@@ -1,0 +1,66 @@
+@startuml dsd-mark-order-ready
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Process Order: markOrderReady (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : OwnerController" as Ctrl
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "order : Order" as Ord
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Dispatches owner command and
+  triggers persistence via OrderRepository.
+end note
+
+UI -> Ctrl : markOrderReady(orderNumber : int) : Order
+activate Ctrl
+
+alt activeRestaurantId == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a restaurant owner first")
+else authenticated owner
+    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+    activate OrderRepo
+    OrderRepo --> Ctrl : order
+    deactivate OrderRepo
+
+    alt order == null or !order.belongsToRestaurant(activeRestaurantId)
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Order not found for restaurant " + activeRestaurantId)
+    else order belongs to active restaurant
+        Ctrl -> Ord : markReady() : void
+        activate Ord
+        note right of Ord
+          **GRASP Information Expert:**
+          Order enforces BR-14
+          (only ACCEPTED -> READY, even if still
+          waiting in FIFO courier queue).
+        end note
+
+        alt status != ACCEPTED
+            Ord --> Ctrl : throw IllegalStateException("Only ACCEPTED orders can be marked READY")
+            deactivate Ord
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : propagate exception (order unchanged, BR-9)
+        else status == ACCEPTED
+            Ord --> Ctrl : void (status = READY)
+            deactivate Ord
+
+            Ctrl -> OrderRepo : save(order : Order) : void
+            activate OrderRepo
+            OrderRepo --> Ctrl : void (persisted, BR-18)
+            deactivate OrderRepo
+
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : order
+        end
+    end
+end
+
+deactivate Ctrl
+@enduml

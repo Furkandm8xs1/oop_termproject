@@ -1,0 +1,69 @@
+@startuml dsd-reject-order
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Process Order: rejectOrder (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : OwnerController" as Ctrl
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "order : Order" as Ord
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Thin coordinator for owner operations;
+  contains no business rule logic.
+end note
+
+UI -> Ctrl : rejectOrder(orderNumber : int, reason : String) : Order
+activate Ctrl
+
+alt activeRestaurantId == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a restaurant owner first")
+else authenticated owner
+    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+    activate OrderRepo
+    OrderRepo --> Ctrl : order
+    deactivate OrderRepo
+    note right of OrderRepo
+      **SOLID DIP:**
+      DAL implements OrderRepository.
+    end note
+
+    alt order == null or !order.belongsToRestaurant(activeRestaurantId)
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Order not found for restaurant " + activeRestaurantId)
+    else order belongs to active restaurant
+        Ctrl -> Ord : reject(reason : String) : void
+        activate Ord
+        note right of Ord
+          **GRASP Information Expert:**
+          Order enforces BR-13 (non-blank reason)
+          and BR-14 (only PLACED -> REJECTED; terminal).
+        end note
+
+        alt status != PLACED or reason is blank
+            Ord --> Ctrl : throw IllegalArgumentException / IllegalStateException
+            deactivate Ord
+            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+            Ctrl --> UI : propagate exception (order unchanged, BR-9)
+        else valid PLACED order and non-blank reason
+            Ord --> Ctrl : void (status = REJECTED, rejectionReason = reason)
+            deactivate Ord
+
+            Ctrl -> OrderRepo : save(order : Order) : void
+            activate OrderRepo
+            OrderRepo --> Ctrl : void (persisted, BR-18)
+            deactivate OrderRepo
+
+            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+            Ctrl --> UI : order
+        end
+    end
+end
+
+deactivate Ctrl
+@enduml

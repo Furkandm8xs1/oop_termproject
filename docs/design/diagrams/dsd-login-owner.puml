@@ -1,0 +1,79 @@
+@startuml dsd-login-owner
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Process Order / Manage Menu: loginOwner & listRestaurantOrders (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : OwnerController" as Ctrl
+participant "restRepo : RestaurantRepository" as RestRepo
+participant "restaurant : Restaurant" as Rest
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Handles owner authentication (UC8) and
+  remembers the active owner session for UC9 & UC10.
+end note
+
+== System Operation 1: loginOwner ==
+
+UI -> Ctrl : loginOwner(restaurantId : String, ownerPin : String) : Restaurant
+activate Ctrl
+
+Ctrl -> RestRepo : findById(restaurantId : String) : Restaurant
+activate RestRepo
+RestRepo --> Ctrl : restaurant
+deactivate RestRepo
+
+alt restaurant == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalArgumentException("Unknown restaurant: " + restaurantId)
+else restaurant found
+    Ctrl -> Rest : verifyOwnerPin(ownerPin : String) : boolean
+    activate Rest
+    note right of Rest
+      **GRASP Information Expert:**
+      Restaurant holds ownerPin and checks
+      credential match without exposing secret logic to UI.
+    end note
+    Rest --> Ctrl : pinMatches
+    deactivate Rest
+
+    alt !pinMatches
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Invalid PIN for restaurant " + restaurantId)
+    else pinMatches
+        Ctrl -> Ctrl : setActiveRestaurantId(restaurantId : String) : void
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : restaurant
+    end
+end
+deactivate Ctrl
+
+== System Operation 2: listRestaurantOrders ==
+
+UI -> Ctrl : listRestaurantOrders() : List<Order>
+activate Ctrl
+
+alt activeRestaurantId == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a restaurant owner first")
+else authenticated owner
+    Ctrl -> OrderRepo : findByRestaurantId(activeRestaurantId : String) : List<Order>
+    activate OrderRepo
+    note right of OrderRepo
+      **SOLID DIP:**
+      Loads persisted PLACED and open
+      orders for this restaurant (F11, F16).
+    end note
+    OrderRepo --> Ctrl : orders
+    deactivate OrderRepo
+
+    Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+    Ctrl --> UI : orders
+end
+deactivate Ctrl
+@enduml
