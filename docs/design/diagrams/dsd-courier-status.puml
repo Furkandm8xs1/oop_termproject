@@ -69,12 +69,12 @@ else authenticated courier
         deactivate OrderRepo
 
         alt nextOrder != null
-            Disp -> Cour : assignOrder(nextOrder.number() : int) : void
+            Disp -> Cour : assignOrder(orderNumber : int) : void
             activate Cour
             Cour --> Disp : void (activeOrderNumber = nextOrder.number())
             deactivate Cour
 
-            Disp -> NextOrd : assignCourier(courier.id() : String) : void
+            Disp -> NextOrd : assignCourier(courierId : String) : void
             Disp -> CourierRepo : save(courier : Courier) : void
             Disp -> OrderRepo : save(nextOrder : Order) : void
             Disp --> Ctrl : nextOrder

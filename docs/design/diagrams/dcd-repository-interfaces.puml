@@ -20,6 +20,7 @@ package "foodflow.domain.repositories" {
 
     interface RestaurantRepository <<interface>> {
         + findById(restaurantId : String) : Restaurant
+        + findByItemId(itemId : String) : Restaurant
         + findAll() : List<Restaurant>
         + save(restaurant : Restaurant) : void
     }

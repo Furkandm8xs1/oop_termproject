@@ -9,6 +9,7 @@ title FoodFlow Iteration 2 — Three-Tier Package Architecture (D6)
 package "foodflow.ui" as UI {
     class "App" as App <<Composition Root>>
     class "ConsoleUI"
+    enum "ActiveRole"
     class "Command"
     class "ConsoleFormatter"
     class "InvalidInputException"
@@ -19,6 +20,8 @@ package "foodflow.domain" as Domain {
         class "CustomerController"
         class "OwnerController"
         class "CourierController"
+        class "CartSummary" <<record>>
+        class "RestaurantSummary" <<record>>
     }
 
     package "model" as Model {
@@ -61,14 +64,14 @@ package "foodflow.dal" as DAL {
     class "JsonOrderRepository"
     class "JsonCourierRepository"
     class "JsonDistrictRepository"
-    class "FileAuditLogger"
-    class "JsonFileStore"
     class "CustomerJsonMapper"
     class "RestaurantJsonMapper"
     class "OrderJsonMapper"
     class "CourierJsonMapper"
     class "DistrictJsonMapper"
+    class "JsonFileStore"
     class "JsonFieldReader"
+    class "FileAuditLogger"
     class "DataAccessException"
 }
 

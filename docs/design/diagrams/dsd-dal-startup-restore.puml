@@ -102,14 +102,16 @@ end note
 App -> App : <<create>> FileAuditLogger(logFile : Path, clock : Clock)
 App -> App : <<create>> DeliveryFeeCalculator(districtRepo : DistrictRepository)
 App -> App : <<create>> CourierDispatcher(courierRepo : CourierRepository, orderRepo : OrderRepository, districtRepo : DistrictRepository)
-App -> App : <<create>> CustomerController / OwnerController / CourierController (repositories, services, logger, clock)
+App -> App : <<create>> CustomerController(customerRepo : CustomerRepository, restRepo : RestaurantRepository, orderRepo : OrderRepository, districtRepo : DistrictRepository, feeCalc : DeliveryFeeCalculator, numbers : OrderNumberGenerator, logger : AuditLogger, clock : Clock)
+App -> App : <<create>> OwnerController(restRepo : RestaurantRepository, orderRepo : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger, clock : Clock)
+App -> App : <<create>> CourierController(courierRepo : CourierRepository, orderRepo : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger)
 note right of App
   **SOLID — DIP:** controllers and services
   receive the Json... objects typed as the
   domain interfaces (CustomerRepository, ...).
 end note
 
-App -> UI ** : <<create>> ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter)
+App -> UI ** : <<create>> ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)
 App -> UI : run() : void
 activate UI
 UI --> App : void (user typed exit)

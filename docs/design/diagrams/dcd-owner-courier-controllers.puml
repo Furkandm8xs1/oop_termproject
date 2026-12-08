@@ -1,0 +1,102 @@
+@startuml dcd-owner-courier-controllers
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+set separator none
+
+title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 8b: OwnerController & CourierController)
+
+package "foodflow.domain.controllers" {
+
+    class OwnerController <<Controller>> {
+        - restaurants : RestaurantRepository
+        - orders : OrderRepository
+        - dispatcher : CourierDispatcher
+        - logger : AuditLogger
+        - clock : Clock
+        - activeRestaurantId : String
+        + OwnerController(restaurants : RestaurantRepository, orders : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger, clock : Clock)
+        + loginOwner(restaurantId : String, ownerPin : String) : Restaurant
+        + logout() : void
+        + activeRestaurantId() : String
+        + listRestaurantOrders() : List<Order>
+        + acceptOrder(orderNumber : int, prepMinutes : int) : Order
+        + rejectOrder(orderNumber : int, reason : String) : Order
+        + markOrderReady(orderNumber : int) : Order
+        + addMenuItem(name : String, category : String, price : BigDecimal) : MenuItem
+        + changeItemPrice(itemId : String, newPrice : BigDecimal) : void
+        + setItemAvailability(itemId : String, available : boolean) : void
+        - requireActiveRestaurantId(op : String) : String
+        - actorLabel() : String
+    }
+
+    class CourierController <<Controller>> {
+        - couriers : CourierRepository
+        - orders : OrderRepository
+        - dispatcher : CourierDispatcher
+        - logger : AuditLogger
+        - activeCourierId : String
+        + CourierController(couriers : CourierRepository, orders : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger)
+        + loginCourier(courierId : String, pin : String) : Courier
+        + logout() : void
+        + activeCourierId() : String
+        + viewCurrentJob() : Order
+        + goOnline() : Order
+        + goOffline() : void
+        + pickUpOrder(orderNumber : int) : Order
+        + deliverOrder(orderNumber : int) : Order
+        - requireActiveCourierId(op : String) : String
+        - actorLabel() : String
+    }
+}
+
+package "foodflow.domain.services" {
+    class CourierDispatcher <<Pure Fabrication>>
+}
+
+package "foodflow.domain.repositories" {
+    interface RestaurantRepository <<interface>>
+    interface OrderRepository <<interface>>
+    interface CourierRepository <<interface>>
+    interface AuditLogger <<interface>>
+}
+
+hide CourierDispatcher members
+hide RestaurantRepository members
+hide OrderRepository members
+hide CourierRepository members
+hide AuditLogger members
+
+OwnerController --> RestaurantRepository : - restaurants
+OwnerController --> OrderRepository : - orders
+OwnerController --> CourierDispatcher : - dispatcher
+OwnerController --> AuditLogger : - logger
+
+CourierController --> CourierRepository : - couriers
+CourierController --> OrderRepository : - orders
+CourierController --> CourierDispatcher : - dispatcher
+CourierController --> AuditLogger : - logger
+
+OwnerController -[hidden]right- CourierController
+
+note left of OwnerController
+  **GRASP — Controller (UC8, UC9, UC10):**
+  - Receives Restaurant Owner system events from ConsoleUI.
+  - Delegates PIN verification and menu rules (F8, BR-1, BR-17)
+    to Restaurant / MenuItem, lifecycle transitions (BR-13, BR-14)
+    to Order, and courier assignment (BR-15) to CourierDispatcher.
+  - **SOLID — DIP & SRP:** depends only on domain repository
+    interfaces; persists changes (BR-18) and logs events (F18).
+end note
+
+note right of CourierController
+  **GRASP — Controller (UC11, UC12, UC13):**
+  - Receives Courier system events from ConsoleUI.
+  - Delegates online/offline & single-job rules (BR-16) and
+    post-delivery district update (BR-15) to Courier, pickup/delivery
+    transitions (BR-14) to Order, and FIFO waiting-queue dispatch
+    (BR-15) to CourierDispatcher.
+  - **SOLID — DIP & SRP:** thin coordinator tested with fakes.
+end note
+@enduml

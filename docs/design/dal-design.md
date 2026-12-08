@@ -22,7 +22,7 @@ The interface lifelines in the use-case DSDs (`orderRepo : OrderRepository`, `re
 | Interface | Used by | Operations (see Part 4 for types) |
 |---|---|---|
 | `CustomerRepository` | `CustomerController`, `JsonOrderRepository` (to link orders to customers on load) | `findByEmail`, `existsByEmail`, `findAll`, `save` |
-| `RestaurantRepository` | `CustomerController`, `OwnerController` | `findById`, `findAll`, `save` |
+| `RestaurantRepository` | `CustomerController`, `OwnerController` | `findById`, `findByItemId`, `findAll`, `save` |
 | `OrderRepository` | all three controllers, `CourierDispatcher` | `findByNumber`, `findByRestaurantId`, `findByCustomerEmail`, `findAll`, `save`, `maxOrderNumber`, `enqueueWaitingOrder`, `dequeueWaitingOrder`, `waitingOrderNumbers` |
 | `CourierRepository` | `CourierController`, `CourierDispatcher` | `findById`, `findAll`, `save` |
 | `DistrictRepository` | `CustomerController` (district check, `BR-4`), `DeliveryFeeCalculator`, `CourierDispatcher` | `findByName`, `isKnownDistrict`, `findAll`, `distanceKm` |

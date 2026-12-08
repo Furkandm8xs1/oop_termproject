@@ -64,11 +64,11 @@ Where each customer rule lives (one class per rule):
 ### Decision L — One console, three roles
 - **Chosen — `login customer EMAIL`, `login owner R01 PIN`, `login courier C01 PIN`, `logout`, `register ...`**: `ConsoleUI` keeps `activeRole` and sends each command to the controller of that role. Each controller keeps its own session and refuses operations without one, so the rules never depend on the UI's state.
 
-## 4. Changes needed in other parts before `i2-design`
+## 4. Cross-Part Interface & Signature Alignment
 
-| Part | Change | Owner |
+| Part | Alignment Detail | Status |
 |---|---|---|
-| D4 Part 4 `RestaurantRepository` and Part 5a `JsonRestaurantRepository` | add `+ findByItemId(itemId : String) : Restaurant` (Decision J) | Furkan |
-| `dsd-dal-startup-restore.puml` line 112 | `ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)` | Furkan |
-| `dsd-dal-startup-restore.puml` line 105 | three typed `<<create>>` messages, one per controller, with all constructor parameters | Furkan |
-| D4 `OwnerController`, `CourierController` | class boxes with typed operations — `ConsoleUI` refers to them (Part 7) | Necip, Semih |
+| D4 Part 4 `RestaurantRepository` and Part 5a `JsonRestaurantRepository` | `+ findByItemId(itemId : String) : Restaurant` (Decision J) | Aligned in `dcd-repository-interfaces` & `dcd-dal-repositories-orders` |
+| `dsd-dal-startup-restore.puml` | `ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)` | Aligned |
+| `dsd-dal-startup-restore.puml` | Three typed `<<create>>` messages, one per controller, with all constructor parameters | Aligned |
+| D4 Part 8b `OwnerController`, `CourierController` | Full typed class boxes and operations in [`dcd-owner-courier-controllers.puml`](diagrams/dcd-owner-courier-controllers.puml) | Aligned |

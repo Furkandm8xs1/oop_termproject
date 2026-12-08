@@ -40,6 +40,7 @@ package "foodflow.dal" {
         + JsonRestaurantRepository(store : JsonFileStore, mapper : RestaurantJsonMapper, referenceFile : Path, menuStateFile : Path)
         + load() : void
         + findById(restaurantId : String) : Restaurant
+        + findByItemId(itemId : String) : Restaurant
         + findAll() : List<Restaurant>
         + save(restaurant : Restaurant) : void
         - writeMenus() : void
