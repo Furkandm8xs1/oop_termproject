@@ -1,0 +1,93 @@
+@startuml dsd-login-courier
+skinparam style strictuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Design Sequence Diagram — Deliver Order / Identify Courier: loginCourier & viewCurrentJob (D5)
+
+participant "ui : ConsoleUI" as UI
+participant "ctrl : CourierController" as Ctrl
+participant "courierRepo : CourierRepository" as CourierRepo
+participant "courier : Courier" as Cour
+participant "orderRepo : OrderRepository" as OrderRepo
+participant "logger : AuditLogger" as Log
+
+note over Ctrl
+  **GRASP Controller:**
+  Handles courier authentication (UC11) and active job
+  lookup (UC13, F16), holding activeCourierId for the session.
+end note
+
+== System Operation 1: loginCourier ==
+
+UI -> Ctrl : loginCourier(courierId : String, pin : String) : Courier
+activate Ctrl
+
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier (null if unknown)
+deactivate CourierRepo
+
+alt courier == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalArgumentException("Unknown courier: " + courierId)
+else courier found
+    Ctrl -> Cour : verifyPin(inputPin : String) : boolean
+    activate Cour
+    note right of Cour
+      **GRASP Information Expert:**
+      Courier owns its PIN and checks credentials
+      without exposing authentication logic to UI.
+    end note
+    Cour --> Ctrl : pinMatches
+    deactivate Cour
+
+    alt !pinMatches
+        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl --> UI : throw IllegalArgumentException("Invalid PIN for courier " + courierId)
+    else pinMatches
+        Ctrl -> Ctrl : activeCourierId = courier.id()
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : courier
+    end
+end
+deactivate Ctrl
+
+== System Operation 2: viewCurrentJob ==
+
+UI -> Ctrl : viewCurrentJob() : Order
+activate Ctrl
+
+alt activeCourierId == null
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
+else authenticated courier
+    Ctrl -> CourierRepo : findById(activeCourierId : String) : Courier
+    activate CourierRepo
+    CourierRepo --> Ctrl : courier
+    deactivate CourierRepo
+
+    Ctrl -> Cour : activeOrderNumber() : Integer
+    activate Cour
+    note right of Cour
+      **BR-16:** Courier holds at most one
+      active undelivered order (null when free).
+    end note
+    Cour --> Ctrl : activeNumber
+    deactivate Cour
+
+    alt activeNumber == null
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : null (no active job assigned)
+    else activeNumber != null
+        Ctrl -> OrderRepo : findByNumber(activeNumber : int) : Order
+        activate OrderRepo
+        OrderRepo --> Ctrl : activeOrder
+        deactivate OrderRepo
+
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : activeOrder
+    end
+end
+deactivate Ctrl
+@enduml
