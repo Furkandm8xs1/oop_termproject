@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import java.math.BigDecimal;
-import java.text.Normalizer;
 import java.util.Locale;
 
 /**
@@ -123,14 +122,22 @@ public final class JsonFieldReader {
         }
     }
 
-    /** Normalizes IDs and names for case- and Turkish-diacritic-insensitive lookup in DAL repositories. */
+    /** Normalizes IDs and names for case- and Turkish-character-insensitive lookup in DAL repositories. */
     static String normalizeKey(String text) {
         if (text == null) {
             return "";
         }
-        String lower = text.trim().replace('İ', 'i').replace('ı', 'i').toLowerCase(Locale.ROOT);
-        String decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD);
-        return decomposed.replaceAll("\\p{M}", "");
+        String result = text.trim()
+                .replace('İ', 'i')
+                .replace('I', 'i')
+                .replace('ı', 'i')
+                .toLowerCase(Locale.ROOT);
+        result = result.replace('ş', 's')
+                .replace('ğ', 'g')
+                .replace('ü', 'u')
+                .replace('ö', 'o')
+                .replace('ç', 'c');
+        return result;
     }
 
     private static JsonElement getRequiredElement(JsonObject json, String field) {

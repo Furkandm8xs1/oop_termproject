@@ -33,7 +33,6 @@ public class JsonFileStore {
         this.gson = new GsonBuilder()
                 .setPrettyPrinting()
                 .serializeNulls()
-                .disableHtmlEscaping()
                 .create();
     }
 

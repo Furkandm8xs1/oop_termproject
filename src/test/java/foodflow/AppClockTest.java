@@ -3,6 +3,7 @@ package foodflow;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,9 +19,8 @@ class AppClockTest {
         LocalDateTime nowFromApp = LocalDateTime.now(clock);
         LocalDateTime realNow = LocalDateTime.now();
 
-        // Both timestamps should be within a few seconds of each other.
-        assertTrue(Math.abs(nowFromApp.getSecond() - realNow.getSecond()) <= 5
-                || Math.abs(nowFromApp.getSecond() - realNow.getSecond()) >= 55);
+        long diffSeconds = Math.abs(Duration.between(realNow, nowFromApp).getSeconds());
+        assertTrue(diffSeconds <= 5);
     }
 
     @Test

@@ -47,9 +47,12 @@ public class RestaurantJsonMapper {
         JsonObject hoursJson = JsonFieldReader.requireObject(reference, "openingHours");
         Map<DayOfWeek, OpeningHours> openingHours = openingHoursFromJson(hoursJson);
 
-        JsonArray menuArray = (storedMenu != null)
-                ? storedMenu
-                : JsonFieldReader.requireArray(reference, "menu");
+        JsonArray menuArray;
+        if (storedMenu != null) {
+            menuArray = storedMenu;
+        } else {
+            menuArray = JsonFieldReader.requireArray(reference, "menu");
+        }
 
         List<MenuItem> items = new ArrayList<>();
         for (JsonElement element : menuArray) {
@@ -104,16 +107,16 @@ public class RestaurantJsonMapper {
 
     private Map<DayOfWeek, OpeningHours> openingHoursFromJson(JsonObject json) {
         Map<DayOfWeek, OpeningHours> hoursMap = new LinkedHashMap<>();
-        for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
-            String dayText = entry.getKey().trim().toUpperCase(Locale.ROOT);
+        for (String dayKey : json.keySet()) {
+            String dayText = dayKey.trim().toUpperCase(Locale.ROOT);
             DayOfWeek day;
             try {
                 day = DayOfWeek.valueOf(dayText);
             } catch (IllegalArgumentException e) {
-                throw new DataAccessException("Unknown day in openingHours: '" + entry.getKey() + "'.", e);
+                throw new DataAccessException("Unknown day in openingHours: '" + dayKey + "'.", e);
             }
 
-            String interval = JsonFieldReader.requireString(json, entry.getKey());
+            String interval = JsonFieldReader.requireString(json, dayKey);
             try {
                 hoursMap.put(day, OpeningHours.parse(day, interval));
             } catch (IllegalArgumentException e) {
