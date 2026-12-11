@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -40,5 +41,22 @@ class CommandTest {
         assertThrows(InvalidInputException.class, () -> Command.parse("restaurants --cuisine"));
         Command typo = Command.parse("restaurants --cusine Turkish");
         assertThrows(InvalidInputException.class, () -> typo.allowOnlyOptions("cuisine", "district"));
+    }
+
+    @Test
+    void decimalArgumentAcceptsDotOrCommaAndKeepsScale() {
+        assertEquals(new BigDecimal("210.50"), Command.parse("price R01-01 210.50").decimalArgument(1, "price"));
+        assertEquals(new BigDecimal("210.50"), Command.parse("price R01-01 210,50").decimalArgument(1, "price"));
+    }
+
+    @Test
+    void decimalArgumentRejectsTextAndMissingValue_BR9() {
+        InvalidInputException notNumber = assertThrows(InvalidInputException.class,
+                () -> Command.parse("price R01-01 cheap").decimalArgument(1, "price"));
+        assertTrue(notNumber.getMessage().contains("'cheap' is not a valid amount for price"));
+
+        InvalidInputException missing = assertThrows(InvalidInputException.class,
+                () -> Command.parse("price R01-01").decimalArgument(1, "price"));
+        assertTrue(missing.getMessage().contains("Missing price"));
     }
 }

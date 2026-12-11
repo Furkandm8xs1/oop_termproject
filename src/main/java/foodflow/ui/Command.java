@@ -1,5 +1,6 @@
 package foodflow.ui;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,21 @@ public final class Command {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
             throw new InvalidInputException("'" + text + "' is not a whole number for " + label + ".");
+        }
+    }
+
+    /**
+     * A decimal argument such as a new menu price ({@code price R01-01 210.50}).
+     * A comma is accepted as the decimal separator ({@code 210,50}) because Turkish users type it;
+     * text such as "cheap" gives a friendly error instead of a crash (BR-9).
+     */
+    public BigDecimal decimalArgument(int index, String label) {
+        String text = argument(index, label);
+        String normalized = text.replace(',', '.');
+        try {
+            return new BigDecimal(normalized);
+        } catch (NumberFormatException e) {
+            throw new InvalidInputException("'" + text + "' is not a valid amount for " + label + ".");
         }
     }
 

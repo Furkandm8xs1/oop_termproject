@@ -13,6 +13,7 @@ import foodflow.domain.MenuItem;
 import foodflow.domain.Order;
 import foodflow.domain.OrderLine;
 import foodflow.domain.Restaurant;
+import foodflow.domain.controllers.RestaurantSummary;
 import foodflow.domain.model.Courier;
 
 /**
@@ -28,7 +29,58 @@ public final class ConsoleFormatter {
         return String.format(Locale.ROOT, "%.2f TL", amount);
     }
 
-    public String restaurantList(List<Restaurant> restaurants) {
+    /**
+     * Restaurant list for Browse Restaurants (F2, F3): ID, name, cuisine, district, minimum basket
+     * (BR-11) and whether it is open now (BR-10). Open/closed is decided by the controller; this
+     * method only prints it.
+     */
+    public String restaurantList(List<RestaurantSummary> restaurants) {
+        if (restaurants.isEmpty()) {
+            return "  No restaurants match your search. Try another cuisine or district.";
+        }
+        StringJoiner out = new StringJoiner(NL);
+        for (RestaurantSummary r : restaurants) {
+            String minimumText = money(r.minimumBasket());
+            String state = "CLOSED";
+            if (r.open()) {
+                state = "OPEN";
+            }
+            String row = String.format(Locale.ROOT, "  %-4s %-22s %-11s %-11s min %12s  %s",
+                    r.id(), r.name(), r.cuisine(), r.district(), minimumText, state);
+            out.add(row);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Menu for View Menu (F4): items grouped by category in menu order; items the owner marked
+     * unavailable stay visible but are tagged so the customer knows they cannot be added (BR-17).
+     */
+    public String menu(foodflow.domain.model.Restaurant restaurant) {
+        StringJoiner out = new StringJoiner(NL);
+        out.add("  " + restaurant.name() + " (" + restaurant.cuisine() + ", " + restaurant.district()
+                + ")  minimum basket " + money(restaurant.minimumBasket()));
+        Map<String, List<foodflow.domain.model.MenuItem>> groups = restaurant.menuByCategory();
+        for (Map.Entry<String, List<foodflow.domain.model.MenuItem>> group : groups.entrySet()) {
+            out.add("  " + group.getKey());
+            for (foodflow.domain.model.MenuItem item : group.getValue()) {
+                String tag = "";
+                if (!item.isAvailable()) {
+                    tag = "  (unavailable)";
+                }
+                String row = String.format(Locale.ROOT, "    %-8s %-24s %12s%s",
+                        item.id(), item.name(), money(item.price()), tag);
+                out.add(row);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * Iteration 1 restaurant list (flat delivery fee per restaurant). Kept only while ConsoleUI still
+     * uses the Iteration 1 catalog; removed when ConsoleUI switches to CustomerController.
+     */
+    public String legacyRestaurantList(List<Restaurant> restaurants) {
         if (restaurants.isEmpty()) {
             return "  No restaurants match your search. Try another cuisine or district.";
         }
