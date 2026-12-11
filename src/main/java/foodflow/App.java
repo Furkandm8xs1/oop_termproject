@@ -5,6 +5,12 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 import foodflow.domain.CustomerRegistry;
@@ -19,6 +25,7 @@ import foodflow.ui.ConsoleUI;
 public final class App {
 
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
+    private static final String TIME_OPTION_PREFIX = "--time=";
 
     /**
      * ASCII-art title printed once at startup (backslashes are doubled for the Java
@@ -40,6 +47,14 @@ public final class App {
      * data/restaurants.json.
      */
     public static void main(String[] args) {
+        Clock clock;
+        try {
+            clock = createClock(args);
+        } catch (IllegalArgumentException e) {
+            System.err.println("Cannot start FoodFlow: " + e.getMessage());
+            System.exit(1);
+            return;
+        }
         String dataFile = resolveDataFile(args);
 
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
@@ -68,9 +83,42 @@ public final class App {
         ui.run();
     }
 
-    private static String resolveDataFile(String[] args) {
-        if (args.length > 0) {
-            return args[0];
+    /**
+     * Creates the application clock.
+     * Uses the system clock by default, or starts at the moment given by {@code --time=YYYY-MM-DDTHH:mm}
+     * and keeps running normally from there.
+     */
+    public static Clock createClock(String[] args) {
+        Clock baseClock = Clock.systemDefaultZone();
+        if (args == null) {
+            return baseClock;
+        }
+        for (String arg : args) {
+            if (arg != null && arg.startsWith(TIME_OPTION_PREFIX)) {
+                String value = arg.substring(TIME_OPTION_PREFIX.length()).trim();
+                LocalDateTime targetTime;
+                try {
+                    targetTime = LocalDateTime.parse(value);
+                } catch (DateTimeParseException e) {
+                    throw new IllegalArgumentException(
+                            "Invalid --time value '" + value + "'. Expected format: YYYY-MM-DDTHH:mm", e);
+                }
+                ZoneId zone = baseClock.getZone();
+                Instant targetInstant = targetTime.atZone(zone).toInstant();
+                Duration offset = Duration.between(baseClock.instant(), targetInstant);
+                return Clock.offset(baseClock, offset);
+            }
+        }
+        return baseClock;
+    }
+
+    static String resolveDataFile(String[] args) {
+        if (args != null) {
+            for (String arg : args) {
+                if (arg != null && !arg.startsWith("--")) {
+                    return arg;
+                }
+            }
         }
         String fromEnv = System.getenv("FOODFLOW_DATA");
         if (fromEnv != null && !fromEnv.isBlank()) {
