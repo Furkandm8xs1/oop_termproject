@@ -142,7 +142,7 @@ public final class ConsoleUI {
     private void handleRestaurants(Command command) {
         command.allowOnlyOptions("cuisine", "district");
         List<Restaurant> matches = catalog.search(command.option("cuisine"), command.option("district"));
-        out.println(formatter.restaurantList(matches));
+        out.println(formatter.legacyRestaurantList(matches));
     }
 
     private void handleMenu(Command command) {
