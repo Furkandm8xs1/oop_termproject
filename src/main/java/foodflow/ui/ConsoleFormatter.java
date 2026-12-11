@@ -13,6 +13,7 @@ import foodflow.domain.MenuItem;
 import foodflow.domain.Order;
 import foodflow.domain.OrderLine;
 import foodflow.domain.Restaurant;
+import foodflow.domain.controllers.CartSummary;
 import foodflow.domain.controllers.RestaurantSummary;
 import foodflow.domain.model.Courier;
 
@@ -109,6 +110,28 @@ public final class ConsoleFormatter {
                 out.add(row);
             }
         }
+        return out.toString();
+    }
+
+    /**
+     * Cart view for Manage Cart (F5, F6): one row per line, then subtotal, delivery fee and total.
+     * All amounts come from the controller (BR-5, BR-12); this method only prints them.
+     */
+    public String cart(CartSummary cart) {
+        if (cart.isEmpty()) {
+            return "  Your cart is empty.";
+        }
+        StringJoiner out = new StringJoiner(NL);
+        out.add("  Cart from " + cart.restaurantName());
+        for (foodflow.domain.model.CartLine line : cart.lines()) {
+            foodflow.domain.model.MenuItem item = line.item();
+            String row = String.format(Locale.ROOT, "    %-8s %2d x %-20s %12s",
+                    item.id(), line.quantity(), item.name(), money(line.lineTotal()));
+            out.add(row);
+        }
+        out.add(amountRow("Subtotal", cart.subtotal()));
+        out.add(amountRow("Delivery fee", cart.deliveryFee()));
+        out.add(amountRow("Total", cart.total()));
         return out.toString();
     }
 
