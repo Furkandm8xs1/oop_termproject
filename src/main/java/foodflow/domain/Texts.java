@@ -5,13 +5,13 @@ import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.util.Locale;
 
-/** Small package-private helpers shared by the domain classes (validation and text matching). */
-final class Texts {
+/** Small helpers shared across domain packages (validation and text matching). */
+public final class Texts {
 
     private Texts() {
     }
 
-    static String requireText(String value, String field) {
+    public static String requireText(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be empty.");
         }
@@ -19,7 +19,7 @@ final class Texts {
     }
 
     /** Scales an amount to exactly two decimals. */
-    static BigDecimal money(BigDecimal value, String field) {
+    public static BigDecimal money(BigDecimal value, String field) {
         if (value == null) {
             throw new IllegalArgumentException(field + " is required.");
         }
@@ -30,7 +30,7 @@ final class Texts {
      * Normalizes text for forgiving comparisons: case-insensitive and ignoring Turkish
      * diacritics, so "kadikoy", "KADIKOY" and "Kadıköy" are all equal.
      */
-    static String normalize(String value) {
+    public static String normalize(String value) {
         if (value == null) {
             return "";
         }

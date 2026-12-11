@@ -8,8 +8,6 @@ package foodflow.domain.repositories;
  */
 public interface AuditLogger {
 
-    // SOLID DIP & GRASP Indirection: keeps file logging out of domain controllers.
-
     /** Records a successful system operation. */
     void logOperation(String actor, String op, String detail);
 

@@ -7,17 +7,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-
+import foodflow.dal.DataAccessException;
+import foodflow.dal.FileAuditLogger;
 import foodflow.domain.CustomerRegistry;
 import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.Restaurant;
 import foodflow.domain.RestaurantCatalog;
 import foodflow.infrastructure.DataLoadException;
+import foodflow.infrastructure.JsonCourierRepository;
+import foodflow.infrastructure.JsonDistrictRepository;
+import foodflow.infrastructure.JsonOrderRepository;
 import foodflow.infrastructure.JsonRestaurantLoader;
 import foodflow.ui.ConsoleUI;
 
@@ -25,14 +27,14 @@ import foodflow.ui.ConsoleUI;
 public final class App {
 
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
-    private static final String TIME_OPTION_PREFIX = "--time=";
+    private static final String DEFAULT_DISTRICTS_FILE = "data/districts.json";
+    private static final String DEFAULT_COURIERS_FILE = "data/couriers.json";
+    private static final String DEFAULT_ORDERS_FILE = "data/orders.json";
+    private static final String DEFAULT_AUDIT_FILE = "logs/foodflow.log";
 
-    /**
-     * ASCII-art title printed once at startup (backslashes are doubled for the Java
-     * text block).
-     */
     private static final String BANNER = """
              _____                 _ _____ _
+
             |  ___|__   ___   __| |  ___| | _____      __
             | |_ / _ \\ / _ \\ / _` | |_  | |/ _ \\ \\ /\\ / /
             |  _| (_) | (_) | (_| |  _| | | (_) \\ V  V /
@@ -42,32 +44,38 @@ public final class App {
     private App() {
     }
 
-    /**
-     * Data file: first argument, else the FOODFLOW_DATA environment variable, else
-     * data/restaurants.json.
-     */
     public static void main(String[] args) {
         Clock clock;
+        String dataFile;
         try {
             clock = createClock(args);
+            dataFile = resolveDataFile(args);
         } catch (IllegalArgumentException e) {
             System.err.println("Cannot start FoodFlow: " + e.getMessage());
             System.exit(1);
             return;
         }
-        String dataFile = resolveDataFile(args);
 
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         InputStreamReader streamReader = new InputStreamReader(System.in, StandardCharsets.UTF_8);
         BufferedReader in = new BufferedReader(streamReader);
 
         RestaurantCatalog catalog;
+        JsonDistrictRepository districtRepository;
+        JsonCourierRepository courierRepository;
+        JsonOrderRepository orderRepository;
+        FileAuditLogger auditLogger;
+
         try {
             JsonRestaurantLoader loader = new JsonRestaurantLoader();
-            Path path = Path.of(dataFile);
-            List<Restaurant> restaurants = loader.load(path);
+            List<Restaurant> restaurants = loader.load(Path.of(dataFile));
             catalog = new RestaurantCatalog(restaurants);
-        } catch (DataLoadException | IllegalArgumentException e) {
+
+            districtRepository = new JsonDistrictRepository(Path.of(DEFAULT_DISTRICTS_FILE));
+            courierRepository = new JsonCourierRepository(Path.of(DEFAULT_COURIERS_FILE));
+            orderRepository = new JsonOrderRepository(Path.of(DEFAULT_ORDERS_FILE));
+            auditLogger = new FileAuditLogger(Path.of(DEFAULT_AUDIT_FILE), clock);
+        } catch (DataLoadException | DataAccessException | IllegalArgumentException e) {
             System.err.println("Cannot start FoodFlow: " + e.getMessage());
             System.exit(1);
             return;
@@ -77,36 +85,32 @@ public final class App {
 
         CustomerRegistry customers = new CustomerRegistry();
         OrderNumberGenerator orderNumbers = new OrderNumberGenerator();
+        int maxPersisted = orderRepository.maxOrderNumber();
+        for (int i = 0; i < maxPersisted; i++) {
+            orderNumbers.next();
+        }
         boolean echo = isEchoEnabled();
 
-        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers, in, out, echo);
+        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers,
+                orderRepository, courierRepository, districtRepository, auditLogger,
+                in, out, echo);
         ui.run();
     }
 
-    /**
-     * Creates the application clock.
-     * Uses the system clock by default, or starts at the moment given by {@code --time=YYYY-MM-DDTHH:mm}
-     * and keeps running normally from there.
-     */
-    public static Clock createClock(String[] args) {
+    static Clock createClock(String[] args) {
         Clock baseClock = Clock.systemDefaultZone();
-        if (args == null) {
-            return baseClock;
-        }
-        for (String arg : args) {
-            if (arg != null && arg.startsWith(TIME_OPTION_PREFIX)) {
-                String value = arg.substring(TIME_OPTION_PREFIX.length()).trim();
-                LocalDateTime targetTime;
-                try {
-                    targetTime = LocalDateTime.parse(value);
-                } catch (DateTimeParseException e) {
-                    throw new IllegalArgumentException(
-                            "Invalid --time value '" + value + "'. Expected format: YYYY-MM-DDTHH:mm", e);
+        if (args != null) {
+            for (String arg : args) {
+                if (arg != null && arg.startsWith("--time=")) {
+                    String raw = arg.substring("--time=".length()).trim();
+                    try {
+                        LocalDateTime target = LocalDateTime.parse(raw);
+                        Duration offset = Duration.between(LocalDateTime.now(baseClock), target);
+                        return Clock.offset(baseClock, offset);
+                    } catch (DateTimeParseException e) {
+                        throw new IllegalArgumentException("Invalid --time format (expected YYYY-MM-DDTHH:MM): " + raw, e);
+                    }
                 }
-                ZoneId zone = baseClock.getZone();
-                Instant targetInstant = targetTime.atZone(zone).toInstant();
-                Duration offset = Duration.between(baseClock.instant(), targetInstant);
-                return Clock.offset(baseClock, offset);
             }
         }
         return baseClock;
@@ -115,7 +119,7 @@ public final class App {
     static String resolveDataFile(String[] args) {
         if (args != null) {
             for (String arg : args) {
-                if (arg != null && !arg.startsWith("--")) {
+                if (arg != null && !arg.isBlank() && !arg.startsWith("--")) {
                     return arg;
                 }
             }
