@@ -1,0 +1,28 @@
+{
+  "couriers": [
+    {
+      "id": "C1",
+      "name": "Ahmet Yılmaz",
+      "email": "ahmet@foodflow.com",
+      "currentDistrict": "Üsküdar",
+      "available": false,
+      "activeOrderNumber": null
+    },
+    {
+      "id": "C2",
+      "name": "Ayşe Demir",
+      "email": "ayse@foodflow.com",
+      "currentDistrict": "Beşiktaş",
+      "available": false,
+      "activeOrderNumber": 1004
+    },
+    {
+      "id": "C3",
+      "name": "Mehmet Kaya",
+      "email": "mehmet@foodflow.com",
+      "currentDistrict": "Üsküdar",
+      "available": false,
+      "activeOrderNumber": null
+    }
+  ]
+}

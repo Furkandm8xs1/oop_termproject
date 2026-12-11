@@ -12,6 +12,10 @@ import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.Restaurant;
 import foodflow.domain.RestaurantCatalog;
 import foodflow.infrastructure.DataLoadException;
+import foodflow.infrastructure.FileAuditLogger;
+import foodflow.infrastructure.JsonCourierRepository;
+import foodflow.infrastructure.JsonDistrictRepository;
+import foodflow.infrastructure.JsonOrderRepository;
 import foodflow.infrastructure.JsonRestaurantLoader;
 import foodflow.ui.ConsoleUI;
 
@@ -19,13 +23,14 @@ import foodflow.ui.ConsoleUI;
 public final class App {
 
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
+    private static final String DEFAULT_DISTRICTS_FILE = "data/districts.json";
+    private static final String DEFAULT_COURIERS_FILE = "data/couriers.json";
+    private static final String DEFAULT_ORDERS_FILE = "data/orders.json";
+    private static final String DEFAULT_AUDIT_FILE = "data/audit.log";
 
-    /**
-     * ASCII-art title printed once at startup (backslashes are doubled for the Java
-     * text block).
-     */
     private static final String BANNER = """
              _____                 _ _____ _
+
             |  ___|__   ___   __| |  ___| | _____      __
             | |_ / _ \\ / _ \\ / _` | |_  | |/ _ \\ \\ /\\ / /
             |  _| (_) | (_) | (_| |  _| | | (_) \\ V  V /
@@ -35,10 +40,6 @@ public final class App {
     private App() {
     }
 
-    /**
-     * Data file: first argument, else the FOODFLOW_DATA environment variable, else
-     * data/restaurants.json.
-     */
     public static void main(String[] args) {
         String dataFile = resolveDataFile(args);
 
@@ -47,11 +48,20 @@ public final class App {
         BufferedReader in = new BufferedReader(streamReader);
 
         RestaurantCatalog catalog;
+        JsonDistrictRepository districtRepository;
+        JsonCourierRepository courierRepository;
+        JsonOrderRepository orderRepository;
+        FileAuditLogger auditLogger;
+
         try {
             JsonRestaurantLoader loader = new JsonRestaurantLoader();
-            Path path = Path.of(dataFile);
-            List<Restaurant> restaurants = loader.load(path);
+            List<Restaurant> restaurants = loader.load(Path.of(dataFile));
             catalog = new RestaurantCatalog(restaurants);
+
+            districtRepository = new JsonDistrictRepository(Path.of(DEFAULT_DISTRICTS_FILE));
+            courierRepository = new JsonCourierRepository(Path.of(DEFAULT_COURIERS_FILE));
+            orderRepository = new JsonOrderRepository(Path.of(DEFAULT_ORDERS_FILE));
+            auditLogger = new FileAuditLogger(Path.of(DEFAULT_AUDIT_FILE));
         } catch (DataLoadException | IllegalArgumentException e) {
             System.err.println("Cannot start FoodFlow: " + e.getMessage());
             System.exit(1);
@@ -62,9 +72,15 @@ public final class App {
 
         CustomerRegistry customers = new CustomerRegistry();
         OrderNumberGenerator orderNumbers = new OrderNumberGenerator();
+        int maxPersisted = orderRepository.maxOrderNumber();
+        for (int i = 0; i < maxPersisted; i++) {
+            orderNumbers.next();
+        }
         boolean echo = isEchoEnabled();
 
-        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers, in, out, echo);
+        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers,
+                orderRepository, courierRepository, districtRepository, auditLogger,
+                in, out, echo);
         ui.run();
     }
 

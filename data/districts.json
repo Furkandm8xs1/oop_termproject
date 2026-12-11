@@ -1,0 +1,21 @@
+{
+  "districts": [
+    { "name": "Kadıköy", "city": "İstanbul" },
+    { "name": "Beşiktaş", "city": "İstanbul" },
+    { "name": "Şişli", "city": "İstanbul" },
+    { "name": "Üsküdar", "city": "İstanbul" },
+    { "name": "Ataşehir", "city": "İstanbul" }
+  ],
+  "distances": [
+    { "fromDistrict": "Kadıköy", "toDistrict": "Üsküdar", "distanceKm": 5.5 },
+    { "fromDistrict": "Kadıköy", "toDistrict": "Ataşehir", "distanceKm": 7.0 },
+    { "fromDistrict": "Kadıköy", "toDistrict": "Beşiktaş", "distanceKm": 12.0 },
+    { "fromDistrict": "Kadıköy", "toDistrict": "Şişli", "distanceKm": 14.5 },
+    { "fromDistrict": "Beşiktaş", "toDistrict": "Şişli", "distanceKm": 3.5 },
+    { "fromDistrict": "Beşiktaş", "toDistrict": "Üsküdar", "distanceKm": 8.0 },
+    { "fromDistrict": "Beşiktaş", "toDistrict": "Ataşehir", "distanceKm": 15.0 },
+    { "fromDistrict": "Şişli", "toDistrict": "Üsküdar", "distanceKm": 10.5 },
+    { "fromDistrict": "Şişli", "toDistrict": "Ataşehir", "distanceKm": 17.0 },
+    { "fromDistrict": "Üsküdar", "toDistrict": "Ataşehir", "distanceKm": 9.0 }
+  ]
+}

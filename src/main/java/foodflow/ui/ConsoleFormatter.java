@@ -13,6 +13,7 @@ import foodflow.domain.MenuItem;
 import foodflow.domain.Order;
 import foodflow.domain.OrderLine;
 import foodflow.domain.Restaurant;
+import foodflow.domain.model.Courier;
 
 /**
  * Turns domain objects into console text. It only formats, it calculates nothing
@@ -89,6 +90,15 @@ public final class ConsoleFormatter {
         out.add("  Restaurant: " + order.restaurantName());
         out.add("  Customer:   " + customer.name() + " <" + customer.email() + ">");
         out.add("  Deliver to: " + order.deliveryAddress());
+        if (order.prepMinutes() != null) {
+            out.add("  Prep time:  " + order.prepMinutes() + " min");
+        }
+        if (order.assignedCourierId() != null) {
+            out.add("  Courier:    " + order.assignedCourierId());
+        }
+        if (order.rejectionReason() != null) {
+            out.add("  Rejected:   " + order.rejectionReason());
+        }
         for (OrderLine line : order.lines()) {
             String unitPriceText = money(line.unitPrice());
             String lineTotalText = money(line.lineTotal());
@@ -118,9 +128,25 @@ public final class ConsoleFormatter {
         StringJoiner out = new StringJoiner(NL);
         for (Order order : orders) {
             String totalText = money(order.total());
-            String row = String.format(Locale.ROOT, "  #%d  %-22s %-7s %12s",
-                    order.number(), order.restaurantName(), order.status(), totalText);
+            String extra = order.assignedCourierId() != null ? " [courier: " + order.assignedCourierId() + "]" : "";
+            String row = String.format(Locale.ROOT, "  #%d  %-22s %-10s %12s%s",
+                    order.number(), order.restaurantName(), order.status(), totalText, extra);
             out.add(row);
+        }
+        return out.toString();
+    }
+
+    public String courierList(List<Courier> couriers) {
+        if (couriers.isEmpty()) {
+            return "  No couriers registered.";
+        }
+        StringJoiner out = new StringJoiner(NL);
+        for (Courier c : couriers) {
+            String state = c.isAvailable()
+                    ? "AVAILABLE"
+                    : (c.activeOrderNumber() != null ? "BUSY (order #" + c.activeOrderNumber() + ")" : "OFFLINE");
+            out.add(String.format(Locale.ROOT, "  %-4s %-18s %-12s %s",
+                    c.id(), c.name(), c.currentDistrict(), state));
         }
         return out.toString();
     }

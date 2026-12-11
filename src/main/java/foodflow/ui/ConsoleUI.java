@@ -3,7 +3,9 @@ package foodflow.ui;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import foodflow.domain.Cart;
 import foodflow.domain.Customer;
@@ -14,6 +16,16 @@ import foodflow.domain.Order;
 import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.Restaurant;
 import foodflow.domain.RestaurantCatalog;
+import foodflow.domain.controllers.CourierController;
+import foodflow.domain.model.Courier;
+import foodflow.domain.repositories.AuditLogger;
+import foodflow.domain.repositories.CourierRepository;
+import foodflow.domain.repositories.OrderRepository;
+import foodflow.domain.services.CourierDispatcher;
+import foodflow.infrastructure.FileAuditLogger;
+import foodflow.infrastructure.JsonCourierRepository;
+import foodflow.infrastructure.JsonDistrictRepository;
+import foodflow.infrastructure.JsonOrderRepository;
 
 /** Reads console commands, delegates to domain objects, and prints formatted results. */
 public final class ConsoleUI {
@@ -21,6 +33,11 @@ public final class ConsoleUI {
     private final RestaurantCatalog catalog;
     private final CustomerRegistry customers;
     private final OrderNumberGenerator orderNumbers;
+    private final OrderRepository orderRepository;
+    private final CourierDispatcher dispatcher;
+    private final CourierController courierController;
+    private final AuditLogger auditLogger;
+
     private final Cart cart = new Cart();
     private Customer currentCustomer;
 
@@ -29,11 +46,31 @@ public final class ConsoleUI {
     private final boolean echo;
     private final ConsoleFormatter formatter = new ConsoleFormatter();
 
+    /** Backward-compatible constructor used by existing Iteration 1 tests. */
     public ConsoleUI(RestaurantCatalog catalog, CustomerRegistry customers,
                      OrderNumberGenerator orderNumbers, BufferedReader in, PrintStream out, boolean echo) {
+        this(catalog, customers, orderNumbers,
+                new JsonOrderRepository(Path.of("target/test-runtime-orders.json")),
+                new JsonCourierRepository(Path.of("target/test-runtime-couriers.json")),
+                new JsonDistrictRepository(Path.of("data/districts.json")),
+                new FileAuditLogger(Path.of("target/test-runtime-audit.log")),
+                in, out, echo);
+    }
+
+    public ConsoleUI(RestaurantCatalog catalog, CustomerRegistry customers,
+                     OrderNumberGenerator orderNumbers,
+                     OrderRepository orderRepository,
+                     CourierRepository courierRepository,
+                     JsonDistrictRepository districtRepository,
+                     AuditLogger auditLogger,
+                     BufferedReader in, PrintStream out, boolean echo) {
         this.catalog = catalog;
         this.customers = customers;
         this.orderNumbers = orderNumbers;
+        this.orderRepository = orderRepository;
+        this.auditLogger = auditLogger;
+        this.dispatcher = new CourierDispatcher(courierRepository, districtRepository, orderRepository);
+        this.courierController = new CourierController(courierRepository, orderRepository, dispatcher, auditLogger);
         this.in = in;
         this.out = out;
         this.echo = echo;
@@ -44,7 +81,6 @@ public final class ConsoleUI {
         while (true) {
             out.print("> ");
             out.flush();
-
             String line;
             try {
                 line = in.readLine();
@@ -52,18 +88,15 @@ public final class ConsoleUI {
                 out.println("Could not read input: " + e.getMessage());
                 return;
             }
-
             if (line == null) {
                 return;
             }
             if (echo) {
                 out.println(line);
             }
-
             try {
                 Command command = Command.parse(line);
-                boolean keepRunning = execute(command);
-                if (!keepRunning) {
+                if (!execute(command)) {
                     return;
                 }
             } catch (InvalidInputException | IllegalArgumentException | IllegalStateException e) {
@@ -73,68 +106,47 @@ public final class ConsoleUI {
     }
 
     private boolean execute(Command command) {
-        String commandName = command.name();
-        switch (commandName) {
-            case "help":
-                printHelp();
-                break;
-            case "restaurants":
-                handleRestaurants(command);
-                break;
-            case "menu":
-                handleMenu(command);
-                break;
-            case "add":
-                handleAdd(command);
-                break;
-            case "cart":
-                showCart();
-                break;
-            case "qty":
-                handleQuantity(command);
-                break;
-            case "remove":
-                handleRemove(command);
-                break;
-            case "clear":
-                handleClear();
-                break;
-            case "register":
-                handleRegister(command);
-                break;
-            case "login":
-                handleLogin(command);
-                break;
-            case "order":
-                handleOrder();
-                break;
-            case "orders":
-                handleOrders();
-                break;
-            case "exit":
-            case "quit":
+        switch (command.name()) {
+            case "help" -> printHelp();
+            case "restaurants" -> handleRestaurants(command);
+            case "menu" -> handleMenu(command);
+            case "add" -> handleAdd(command);
+            case "cart" -> showCart();
+            case "qty" -> handleQuantity(command);
+            case "remove" -> handleRemove(command);
+            case "clear" -> handleClear();
+            case "register" -> handleRegister(command);
+            case "login" -> handleLogin(command);
+            case "order" -> handleOrder();
+            case "orders" -> handleOrders();
+            case "restaurant-orders" -> handleRestaurantOrders(command);
+            case "accept" -> handleAccept(command);
+            case "reject" -> handleReject(command);
+            case "ready" -> handleReady(command);
+            case "cancel" -> handleCancel(command);
+            case "couriers" -> handleCouriers();
+            case "courier-order" -> handleCourierOrder(command);
+            case "pickup" -> handlePickup(command);
+            case "deliver" -> handleDeliver(command);
+            case "courier-avail" -> handleCourierAvailability(command);
+            case "exit", "quit" -> {
                 out.println("Goodbye.");
                 return false;
-            default:
-                throw new InvalidInputException("Unknown command '" + commandName + "'. Type 'help'.");
+            }
+            default -> throw new InvalidInputException("Unknown command '" + command.name() + "'. Type 'help'.");
         }
         return true;
     }
 
     private void handleRestaurants(Command command) {
         command.allowOnlyOptions("cuisine", "district");
-        String cuisine = command.option("cuisine");
-        String district = command.option("district");
-        List<Restaurant> matches = catalog.search(cuisine, district);
-        String text = formatter.restaurantList(matches);
-        out.println(text);
+        List<Restaurant> matches = catalog.search(command.option("cuisine"), command.option("district"));
+        out.println(formatter.restaurantList(matches));
     }
 
     private void handleMenu(Command command) {
-        String restaurantId = command.argument(0, "restaurant id");
-        Restaurant restaurant = catalog.getById(restaurantId);
-        String text = formatter.menu(restaurant);
-        out.println(text);
+        Restaurant restaurant = catalog.getById(command.argument(0, "restaurant id"));
+        out.println(formatter.menu(restaurant));
     }
 
     private void handleAdd(Command command) {
@@ -148,15 +160,12 @@ public final class ConsoleUI {
     }
 
     private void handleQuantity(Command command) {
-        String itemId = command.argument(0, "menu item id");
-        int quantity = command.intArgument(1, "quantity");
-        cart.changeQuantity(itemId, quantity);
+        cart.changeQuantity(command.argument(0, "menu item id"), command.intArgument(1, "quantity"));
         showCart();
     }
 
     private void handleRemove(Command command) {
-        String itemId = command.argument(0, "menu item id");
-        cart.removeItem(itemId);
+        cart.removeItem(command.argument(0, "menu item id"));
         showCart();
     }
 
@@ -167,39 +176,156 @@ public final class ConsoleUI {
 
     private void handleRegister(Command command) {
         command.allowOnlyOptions("name", "email", "district", "street");
-        String name = command.requiredOption("name");
-        String email = command.requiredOption("email");
-        String district = command.requiredOption("district");
-        String street = command.requiredOption("street");
-
-        DeliveryAddress address = new DeliveryAddress(district, street);
-        Customer customer = customers.register(name, email, address);
+        DeliveryAddress address = new DeliveryAddress(
+                command.requiredOption("district"), command.requiredOption("street"));
+        Customer customer = customers.register(
+                command.requiredOption("name"), command.requiredOption("email"), address);
         currentCustomer = customer;
+        auditLogger.logOperation("customer:" + customer.email(), "REGISTER", customer.name());
         out.println("Registered " + customer.name() + " <" + customer.email() + ">.");
     }
 
     private void handleLogin(Command command) {
-        String email = command.argument(0, "e-mail");
-        Customer customer = customers.login(email);
+        Customer customer = customers.login(command.argument(0, "e-mail"));
         currentCustomer = customer;
         out.println("Logged in as " + customer.name() + ".");
     }
 
     private void handleOrder() {
         Order order = Order.place(orderNumbers, currentCustomer, cart);
-        String text = formatter.receipt(order);
-        out.println(text);
+        orderRepository.save(order);
+        auditLogger.logOperation("customer:" + order.customer().email(), "PLACE_ORDER", "Order #" + order.number());
+        out.println(formatter.receipt(order));
     }
 
     private void handleOrders() {
-        List<Order> customerOrders = Customer.ordersOf(currentCustomer);
-        String text = formatter.orderHistory(customerOrders);
-        out.println(text);
+        out.println(formatter.orderHistory(Customer.ordersOf(currentCustomer)));
+    }
+
+    private void handleRestaurantOrders(Command command) {
+        String restaurantId = command.argument(0, "restaurant id");
+        catalog.getById(restaurantId);
+        out.println(formatter.orderHistory(orderRepository.findByRestaurantId(restaurantId)));
+    }
+
+    private void handleAccept(Command command) {
+        int orderNumber = command.intArgument(0, "order number");
+        int prepMinutes = command.intArgument(1, "prep minutes");
+        Order order = requireOrder(orderNumber);
+        try {
+            order.accept(prepMinutes);
+            orderRepository.save(order);
+            auditLogger.logOperation("restaurant:" + order.restaurantId(), "ACCEPT_ORDER",
+                    "Order #" + orderNumber + " (" + prepMinutes + " min)");
+            Optional<Courier> assigned = dispatcher.dispatch(order);
+            if (assigned.isPresent()) {
+                out.println("Order #" + orderNumber + " ACCEPTED (" + prepMinutes + " min). Assigned courier: "
+                        + assigned.get().id() + " (" + assigned.get().name() + ").");
+            } else {
+                out.println("Order #" + orderNumber + " ACCEPTED (" + prepMinutes + " min). No courier free; added to waiting queue.");
+            }
+        } catch (RuntimeException ex) {
+            auditLogger.logRefusal("restaurant:" + order.restaurantId(), "ACCEPT_ORDER", ex.getMessage());
+            throw ex;
+        }
+    }
+
+    private void handleReject(Command command) {
+        command.allowOnlyOptions("reason");
+        int orderNumber = command.intArgument(0, "order number");
+        String reason = command.requiredOption("reason");
+        Order order = requireOrder(orderNumber);
+        try {
+            order.reject(reason);
+            orderRepository.save(order);
+            auditLogger.logOperation("restaurant:" + order.restaurantId(), "REJECT_ORDER",
+                    "Order #" + orderNumber + ": " + reason);
+            out.println("Order #" + orderNumber + " REJECTED: " + reason);
+        } catch (RuntimeException ex) {
+            auditLogger.logRefusal("restaurant:" + order.restaurantId(), "REJECT_ORDER", ex.getMessage());
+            throw ex;
+        }
+    }
+
+    private void handleReady(Command command) {
+        int orderNumber = command.intArgument(0, "order number");
+        Order order = requireOrder(orderNumber);
+        try {
+            order.markReady();
+            orderRepository.save(order);
+            auditLogger.logOperation("restaurant:" + order.restaurantId(), "MARK_READY", "Order #" + orderNumber);
+            out.println("Order #" + orderNumber + " is now READY.");
+        } catch (RuntimeException ex) {
+            auditLogger.logRefusal("restaurant:" + order.restaurantId(), "MARK_READY", ex.getMessage());
+            throw ex;
+        }
+    }
+
+    private void handleCancel(Command command) {
+        if (currentCustomer == null) {
+            throw new IllegalStateException("Identify yourself first (register or login) before cancelling.");
+        }
+        int orderNumber = command.intArgument(0, "order number");
+        Order order = requireOrder(orderNumber);
+        try {
+            order.cancel(currentCustomer.email());
+            orderRepository.save(order);
+            auditLogger.logOperation("customer:" + currentCustomer.email(), "CANCEL_ORDER", "Order #" + orderNumber);
+            out.println("Order #" + orderNumber + " CANCELLED.");
+        } catch (RuntimeException ex) {
+            auditLogger.logRefusal("customer:" + currentCustomer.email(), "CANCEL_ORDER", ex.getMessage());
+            throw ex;
+        }
+    }
+
+    private void handleCouriers() {
+        out.println(formatter.courierList(courierController.listAllCouriers()));
+    }
+
+    private void handleCourierOrder(Command command) {
+        String courierId = command.argument(0, "courier id");
+        Optional<Order> active = courierController.getAssignedOrder(courierId);
+        if (active.isEmpty()) {
+            out.println("  Courier " + courierId + " has no active order.");
+        } else {
+            out.println(formatter.receipt(active.get()));
+        }
+    }
+
+    private void handlePickup(Command command) {
+        String courierId = command.argument(0, "courier id");
+        int orderNumber = command.intArgument(1, "order number");
+        Order order = courierController.pickUpOrder(courierId, orderNumber);
+        out.println("Order #" + order.number() + " PICKED_UP by courier " + courierId + ".");
+    }
+
+    private void handleDeliver(Command command) {
+        String courierId = command.argument(0, "courier id");
+        int orderNumber = command.intArgument(1, "order number");
+        Order order = courierController.deliverOrder(courierId, orderNumber);
+        out.println("Order #" + order.number() + " DELIVERED by courier " + courierId + ".");
+    }
+
+    private void handleCourierAvailability(Command command) {
+        String courierId = command.argument(0, "courier id");
+        String flag = command.argument(1, "true|false");
+        if (!"true".equalsIgnoreCase(flag) && !"false".equalsIgnoreCase(flag)) {
+            throw new InvalidInputException("Availability must be 'true' or 'false'.");
+        }
+        Courier courier = courierController.setAvailability(courierId, Boolean.parseBoolean(flag));
+        out.println("Courier " + courier.id() + " availability set to " + courier.isAvailable() + ".");
+    }
+
+    private Order requireOrder(int orderNumber) {
+        Order order = orderRepository.findByNumber(orderNumber);
+        if (order == null) {
+            throw new IllegalArgumentException("Order #" + orderNumber + " not found.");
+        }
+        return order;
     }
 
     private void showCart() {
-        String text = formatter.cart(cart);
-        out.println(text);
+        out.println(formatter.cart(cart));
     }
 
     private void printHelp() {
@@ -208,6 +334,9 @@ public final class ConsoleUI {
         out.println("  menu RESTAURANT_ID | add ITEM_ID QUANTITY | cart");
         out.println("  qty ITEM_ID QUANTITY | remove ITEM_ID | clear");
         out.println("  register --name NAME --email EMAIL --district DISTRICT --street STREET");
-        out.println("  login EMAIL | order | orders | exit");
+        out.println("  login EMAIL | order | orders | cancel ORDER_NUMBER");
+        out.println("  restaurant-orders RESTAURANT_ID | accept ORDER_NUMBER PREP_MIN | reject ORDER_NUMBER --reason TEXT | ready ORDER_NUMBER");
+        out.println("  couriers | courier-order COURIER_ID | pickup COURIER_ID ORDER_NUMBER | deliver COURIER_ID ORDER_NUMBER | courier-avail COURIER_ID true|false");
+        out.println("  exit");
     }
 }
