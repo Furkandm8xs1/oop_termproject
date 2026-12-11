@@ -22,7 +22,8 @@ import foodflow.domain.repositories.AuditLogger;
 import foodflow.domain.repositories.CourierRepository;
 import foodflow.domain.repositories.OrderRepository;
 import foodflow.domain.services.CourierDispatcher;
-import foodflow.infrastructure.FileAuditLogger;
+import foodflow.dal.FileAuditLogger;
+import java.time.Clock;
 import foodflow.infrastructure.JsonCourierRepository;
 import foodflow.infrastructure.JsonDistrictRepository;
 import foodflow.infrastructure.JsonOrderRepository;
@@ -53,7 +54,7 @@ public final class ConsoleUI {
                 new JsonOrderRepository(Path.of("target/test-runtime-orders.json")),
                 new JsonCourierRepository(Path.of("target/test-runtime-couriers.json")),
                 new JsonDistrictRepository(Path.of("data/districts.json")),
-                new FileAuditLogger(Path.of("target/test-runtime-audit.log")),
+                new FileAuditLogger(Path.of("target/test-runtime-audit.log"), Clock.systemDefaultZone()), 
                 in, out, echo);
     }
 

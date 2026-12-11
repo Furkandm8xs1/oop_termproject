@@ -18,6 +18,7 @@ public final class JsonDistrictRepository implements DistrictRepository {
 
     private final List<District> districts = new ArrayList<>();
     private final List<DistrictDistance> distances = new ArrayList<>();
+    private final double sameDistrictKm;
 
     public JsonDistrictRepository(Path file) {
         Gson gson = new Gson();
@@ -32,12 +33,13 @@ public final class JsonDistrictRepository implements DistrictRepository {
         if (dto == null || dto.districts == null) {
             throw new DataLoadException("District data must contain a 'districts' array.");
         }
-        for (DistrictDto d : dto.districts) {
-            districts.add(new District(d.name, d.city));
+        this.sameDistrictKm = dto.sameDistrictKm != null ? dto.sameDistrictKm : 2.0;
+        for (String name : dto.districts) {
+            districts.add(new District(name, "İstanbul"));
         }
         if (dto.distances != null) {
             for (DistanceDto dist : dto.distances) {
-                distances.add(new DistrictDistance(dist.fromDistrict, dist.toDistrict, dist.distanceKm));
+                distances.add(new DistrictDistance(dist.a, dist.b, dist.km));
             }
         }
     }
@@ -66,7 +68,7 @@ public final class JsonDistrictRepository implements DistrictRepository {
     @Override
     public double distanceKm(String fromDistrict, String toDistrict) {
         if (Texts.normalize(fromDistrict).equals(Texts.normalize(toDistrict))) {
-            return 0.0;
+            return sameDistrictKm;
         }
         for (DistrictDistance dd : distances) {
             if (dd.matches(fromDistrict, toDistrict)) {
@@ -77,18 +79,14 @@ public final class JsonDistrictRepository implements DistrictRepository {
     }
 
     private static class FileDto {
-        List<DistrictDto> districts;
+        List<String> districts;
+        Double sameDistrictKm;
         List<DistanceDto> distances;
     }
 
-    private static class DistrictDto {
-        String name;
-        String city;
-    }
-
     private static class DistanceDto {
-        String fromDistrict;
-        String toDistrict;
-        double distanceKm;
+        String a;
+        String b;
+        double km;
     }
 }
