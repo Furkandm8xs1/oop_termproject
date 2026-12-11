@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.DayOfWeek;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +20,7 @@ import foodflow.domain.Order;
 import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.Restaurant;
 import foodflow.domain.TestData;
+import foodflow.domain.controllers.CartSummary;
 import foodflow.domain.controllers.RestaurantSummary;
 import foodflow.domain.model.MenuItem;
 import foodflow.domain.model.OpeningHours;
@@ -113,5 +117,33 @@ class ConsoleFormatterTest {
             }
         }
         return "";
+    }
+
+    @Test
+    void emptyCartSummaryIsReportedPolitely() {
+        assertTrue(formatter.cart(CartSummary.empty()).contains("Your cart is empty."));
+    }
+
+    @Test
+    void cartSummaryShowsLinesSubtotalFeeAndTotal_BR12() {
+        Map<DayOfWeek, OpeningHours> week = new HashMap<>();
+        week.put(DayOfWeek.FRIDAY, OpeningHours.parse(DayOfWeek.FRIDAY, "10:00-23:00"));
+        MenuItem adana = new MenuItem("R01-01", "Adana Kebab", "Mains", new BigDecimal("210.00"), true);
+        foodflow.domain.model.Restaurant restaurant = new foodflow.domain.model.Restaurant(
+                "R01", "Kebab House", "Turkish", "Kadıköy", new BigDecimal("150.00"), "1234", week, List.of(adana));
+        ZoneId istanbul = ZoneId.of("Europe/Istanbul");
+        Clock fridayEvening = Clock.fixed(LocalDateTime.of(2026, 11, 20, 21, 30).atZone(istanbul).toInstant(), istanbul);
+        foodflow.domain.model.Cart cart = new foodflow.domain.model.Cart();
+        cart.addItem(restaurant, adana, 2, fridayEvening);
+        CartSummary summary = new CartSummary("Kebab House", cart.lines(),
+                new BigDecimal("420.00"), new BigDecimal("29.00"), new BigDecimal("449.00"));
+
+        String text = formatter.cart(summary);
+
+        assertTrue(text.contains("Cart from Kebab House"));
+        assertTrue(text.contains(" 2 x Adana Kebab"));
+        assertTrue(text.contains("420.00 TL"));
+        assertTrue(text.contains("29.00 TL"));
+        assertTrue(text.contains("449.00 TL"));
     }
 }
