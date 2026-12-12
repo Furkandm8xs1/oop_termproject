@@ -184,7 +184,7 @@ public final class ConsoleUI {
             throw new IllegalStateException("Please log in as a restaurant owner first: login owner RESTAURANT_ID PIN");
         }
         if (isCourierCommand(name)) {
-            throw new IllegalStateException("Please log in as a courier first: login courier COURIER_ID");
+            throw new IllegalStateException("Please log in as a courier first: login courier COURIER_ID PIN");
         }
         throw new InvalidInputException("Unknown command '" + name + "'. Type 'help'.");
     }
@@ -227,40 +227,51 @@ public final class ConsoleUI {
         String email = command.requiredOption("email");
         String district = command.requiredOption("district");
         String street = command.requiredOption("street");
-        endCurrentSession();
+        ActiveRole previousRole = activeRole;
         Customer customer = customerController.registerCustomer(customerName, email, district, street);
+        if (previousRole == ActiveRole.OWNER) {
+            ownerController.logout();
+        }
         activeRole = ActiveRole.CUSTOMER;
+        activeId = null;
         out.println("Registered " + customer.name() + " <" + customer.email() + ">. You are logged in.");
     }
 
-    /** {@code login customer EMAIL}, {@code login owner RESTAURANT_ID PIN} or {@code login courier COURIER_ID}. */
+    /** {@code login customer EMAIL}, {@code login owner RESTAURANT_ID PIN} or {@code login courier COURIER_ID PIN}. */
     private void handleLogin(Command command) {
         String role = command.argument(0, "role (customer, owner or courier)");
         if (role.equalsIgnoreCase("customer")) {
             String email = command.argument(1, "e-mail");
-            endCurrentSession();
+            ActiveRole previousRole = activeRole;
             Customer customer = customerController.loginCustomer(email);
+            if (previousRole == ActiveRole.OWNER) {
+                ownerController.logout();
+            }
             activeRole = ActiveRole.CUSTOMER;
+            activeId = null;
             out.println("Logged in as customer " + customer.name() + ".");
         } else if (role.equalsIgnoreCase("owner")) {
             String restaurantId = command.argument(1, "restaurant id");
             String pin = command.argument(2, "PIN");
+            ActiveRole previousRole = activeRole;
             Restaurant restaurant = ownerController.loginOwner(restaurantId, pin);
-            endCurrentSession();
-            // Re-establish owner session after clearing any previous role.
-            ownerController.loginOwner(restaurantId, pin);
+            if (previousRole == ActiveRole.CUSTOMER) {
+                customerController.logout();
+            }
             activeRole = ActiveRole.OWNER;
             activeId = restaurant.id();
             out.println("Logged in as owner of " + restaurant.name() + ".");
         } else if (role.equalsIgnoreCase("courier")) {
             String courierId = command.argument(1, "courier id");
-            Courier courier = courierController.getCourier(courierId);
+            String pin = command.argument(2, "PIN");
+            Courier courier = courierController.loginCourier(courierId, pin);
             endCurrentSession();
             activeRole = ActiveRole.COURIER;
             activeId = courier.id();
             out.println("Logged in as courier " + courier.name() + ".");
         } else {
-            throw new InvalidInputException("Use: login customer EMAIL | login owner RESTAURANT_ID PIN | login courier COURIER_ID");
+            throw new InvalidInputException(
+                    "Use: login customer EMAIL | login owner RESTAURANT_ID PIN | login courier COURIER_ID PIN");
         }
     }
 
@@ -471,7 +482,7 @@ public final class ConsoleUI {
         out.println("Everyone:");
         out.println("  restaurants [--cuisine NAME] [--district NAME] | menu RESTAURANT_ID | couriers");
         out.println("  register --name NAME --email EMAIL --district DISTRICT --street STREET");
-        out.println("  login customer EMAIL | login owner RESTAURANT_ID PIN | login courier COURIER_ID");
+        out.println("  login customer EMAIL | login owner RESTAURANT_ID PIN | login courier COURIER_ID PIN");
         out.println("  logout | help | exit");
         out.println("Customer:");
         out.println("  add ITEM_ID QUANTITY | qty ITEM_ID QUANTITY | remove ITEM_ID | clear | cart");

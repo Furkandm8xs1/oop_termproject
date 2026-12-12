@@ -60,13 +60,14 @@ class ConsoleUITest {
                 "order",
                 "orders",
                 "cart",
-                "login courier C01",
+                "login courier C01 0000",
+                "login courier C01 1111",
                 "online",
                 "login owner R01 1120",
                 "orders",
                 "accept 1001 20",
                 "ready 1001",
-                "login courier C01",
+                "login courier C01 1111",
                 "pickup 1001",
                 "deliver 1001",
                 "logout",
@@ -82,6 +83,7 @@ class ConsoleUITest {
         assertTrue(output.contains("Order #1001  status: PLACED"));
         assertTrue(output.contains("#1001  Kebapçı Mehmet"));
         assertTrue(output.contains("Your cart is empty."));
+        assertTrue(output.contains("Error: Invalid PIN for courier C01"));
         assertTrue(output.contains("You are online."));
         assertTrue(output.contains("Logged in as owner of Kebapçı Mehmet."));
         assertTrue(output.contains("Order #1001 accepted (ready in 20 min). Courier C01"));
@@ -105,6 +107,25 @@ class ConsoleUITest {
         assertTrue(output.contains("Error: Please log in as a courier first"));
         assertTrue(output.contains("Error: No customer with e-mail 'nobody@example.com'"));
         assertTrue(output.contains("Error: Use: login customer EMAIL"));
+    }
+
+    @Test
+    void failedLoginKeepsCurrentActiveSessionIntact_BR9() throws IOException {
+        String output = runSession(
+                "login owner R01 1120",
+                "login courier C01 9999",
+                "login customer nobody@example.com",
+                "orders",
+                "exit");
+
+        assertTrue(output.contains("Logged in as owner of Kebapçı Mehmet."));
+        assertTrue(output.contains("Error: Invalid PIN for courier C01"));
+        assertTrue(output.contains("Error: No customer with e-mail 'nobody@example.com'"));
+        assertTrue(output.contains("owner R01 > orders"));
+
+        String auditContent = Files.readString(tempDir.resolve("foodflow.log"), StandardCharsets.UTF_8);
+        long ownerLoginCount = auditContent.lines().filter(l -> l.contains("loginOwner") && !l.contains("REFUSED")).count();
+        org.junit.jupiter.api.Assertions.assertEquals(1L, ownerLoginCount);
     }
 
     /** Builds the application like App does, runs the given lines and returns everything printed. */
