@@ -7,31 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.DayOfWeek;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import foodflow.domain.model.MenuItem;
-import foodflow.domain.model.OpeningHours;
+import foodflow.domain.CustomerRegistry;
+import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.model.Restaurant;
-import foodflow.domain.repositories.AuditLogger;
-import foodflow.domain.repositories.RestaurantRepository;
+import foodflow.domain.services.DeliveryFeeCalculator;
 
-/** CustomerController browsing tests with a fake repository, a fake logger and a fixed clock (Week 8). */
+/** CustomerController browsing tests with fake repositories, a fake logger and a fixed clock (Week 8). */
 class CustomerControllerBrowseTest {
-
-    private static final ZoneId ISTANBUL = ZoneId.of("Europe/Istanbul");
-    /** Friday 20 Nov 2026, 21:30 — the time used by the demo script. */
-    private static final Clock FRIDAY_2130 = Clock.fixed(
-            LocalDateTime.of(2026, 11, 20, 21, 30).atZone(ISTANBUL).toInstant(), ISTANBUL);
 
     private FakeRestaurantRepository repository;
     private RecordingLogger logger;
@@ -39,12 +26,12 @@ class CustomerControllerBrowseTest {
 
     @BeforeEach
     void setUp() {
-        repository = new FakeRestaurantRepository(List.of(
-                restaurant("R01", "Kebab House", "Turkish", "Kadıköy", "10:00-23:00"),
-                restaurant("R02", "Pide Point", "Turkish", "Beşiktaş", "10:00-23:00"),
-                restaurant("R04", "Morning Bakery", "Bakery", "Kadıköy", "07:00-15:00")));
+        repository = new FakeRestaurantRepository(TestRestaurants.sample());
         logger = new RecordingLogger();
-        controller = new CustomerController(repository, logger, FRIDAY_2130);
+        FakeDistrictRepository districts = new FakeDistrictRepository();
+        controller = new CustomerController(repository, new CustomerRegistry(), new FakeOrderRepository(),
+                districts, new DeliveryFeeCalculator(districts), new OrderNumberGenerator(), logger,
+                TestRestaurants.FRIDAY_2130);
     }
 
     @Test
@@ -92,73 +79,7 @@ class CustomerControllerBrowseTest {
 
     @Test
     void constructorRejectsMissingCollaborators() {
-        assertThrows(IllegalArgumentException.class, () -> new CustomerController(null, logger, FRIDAY_2130));
-        assertThrows(IllegalArgumentException.class, () -> new CustomerController(repository, null, FRIDAY_2130));
-        assertThrows(IllegalArgumentException.class, () -> new CustomerController(repository, logger, null));
-    }
-
-    private static Restaurant restaurant(String id, String name, String cuisine, String district, String hours) {
-        Map<DayOfWeek, OpeningHours> week = new HashMap<>();
-        for (DayOfWeek day : DayOfWeek.values()) {
-            week.put(day, OpeningHours.parse(day, hours));
-        }
-        List<MenuItem> menu = List.of(
-                new MenuItem(id + "-01", "Item one", "Mains", new BigDecimal("100.00"), true),
-                new MenuItem(id + "-02", "Item two", "Drinks", new BigDecimal("30.00"), false));
-        return new Restaurant(id, name, cuisine, district, new BigDecimal("150.00"), "1234", week, menu);
-    }
-
-    /** In-memory stand-in for JsonRestaurantRepository. */
-    private static final class FakeRestaurantRepository implements RestaurantRepository {
-        private final List<Restaurant> restaurants;
-
-        FakeRestaurantRepository(List<Restaurant> restaurants) {
-            this.restaurants = new ArrayList<>(restaurants);
-        }
-
-        @Override
-        public Restaurant findById(String restaurantId) {
-            for (Restaurant r : restaurants) {
-                if (r.id().equalsIgnoreCase(restaurantId)) {
-                    return r;
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public Restaurant findByItemId(String itemId) {
-            for (Restaurant r : restaurants) {
-                if (r.findItem(itemId) != null) {
-                    return r;
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public List<Restaurant> findAll() {
-            return new ArrayList<>(restaurants);
-        }
-
-        @Override
-        public void save(Restaurant restaurant) {
-            // browsing never saves
-        }
-    }
-
-    /** Keeps log lines in memory as "OK op detail" / "REFUSED op reason". */
-    private static final class RecordingLogger implements AuditLogger {
-        private final List<String> lines = new ArrayList<>();
-
-        @Override
-        public void logOperation(String actor, String op, String detail) {
-            lines.add("OK " + op + " " + detail);
-        }
-
-        @Override
-        public void logRefusal(String actor, String op, String reason) {
-            lines.add("REFUSED " + op + " " + reason);
-        }
+        assertThrows(IllegalArgumentException.class, () -> new CustomerController(null, null, null, null,
+                null, null, null, null));
     }
 }

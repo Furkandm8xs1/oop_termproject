@@ -9,18 +9,21 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.List;
 import foodflow.dal.DataAccessException;
 import foodflow.dal.FileAuditLogger;
+import foodflow.dal.JsonFileStore;
+import foodflow.dal.JsonRestaurantRepository;
+import foodflow.dal.RestaurantJsonMapper;
 import foodflow.domain.CustomerRegistry;
 import foodflow.domain.OrderNumberGenerator;
-import foodflow.domain.Restaurant;
-import foodflow.domain.RestaurantCatalog;
+import foodflow.domain.controllers.CourierController;
+import foodflow.domain.controllers.CustomerController;
+import foodflow.domain.services.CourierDispatcher;
+import foodflow.domain.services.DeliveryFeeCalculator;
 import foodflow.infrastructure.DataLoadException;
 import foodflow.infrastructure.JsonCourierRepository;
 import foodflow.infrastructure.JsonDistrictRepository;
 import foodflow.infrastructure.JsonOrderRepository;
-import foodflow.infrastructure.JsonRestaurantLoader;
 import foodflow.ui.ConsoleUI;
 
 /** Creates and connects the objects, then starts the console UI. */
@@ -28,6 +31,7 @@ public final class App {
 
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
     private static final String DEFAULT_DISTRICTS_FILE = "data/districts.json";
+    private static final String MENU_STATE_FILE = "data/state/menus.json";
     private static final String DEFAULT_COURIERS_FILE = "data/couriers.json";
     private static final String DEFAULT_ORDERS_FILE = "data/orders.json";
     private static final String DEFAULT_AUDIT_FILE = "logs/foodflow.log";
@@ -60,16 +64,16 @@ public final class App {
         InputStreamReader streamReader = new InputStreamReader(System.in, StandardCharsets.UTF_8);
         BufferedReader in = new BufferedReader(streamReader);
 
-        RestaurantCatalog catalog;
+        JsonRestaurantRepository restaurantRepository;
         JsonDistrictRepository districtRepository;
         JsonCourierRepository courierRepository;
         JsonOrderRepository orderRepository;
         FileAuditLogger auditLogger;
 
         try {
-            JsonRestaurantLoader loader = new JsonRestaurantLoader();
-            List<Restaurant> restaurants = loader.load(Path.of(dataFile));
-            catalog = new RestaurantCatalog(restaurants);
+            restaurantRepository = new JsonRestaurantRepository(new JsonFileStore(), new RestaurantJsonMapper(),
+                    Path.of(dataFile), Path.of(MENU_STATE_FILE));
+            restaurantRepository.load();
 
             districtRepository = new JsonDistrictRepository(Path.of(DEFAULT_DISTRICTS_FILE));
             courierRepository = new JsonCourierRepository(Path.of(DEFAULT_COURIERS_FILE));
@@ -91,9 +95,15 @@ public final class App {
         }
         boolean echo = isEchoEnabled();
 
-        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers,
-                orderRepository, courierRepository, districtRepository, auditLogger,
-                in, out, echo);
+        DeliveryFeeCalculator feeCalculator = new DeliveryFeeCalculator(districtRepository);
+        CourierDispatcher dispatcher = new CourierDispatcher(courierRepository, districtRepository, orderRepository);
+        CourierController courierController = new CourierController(courierRepository, orderRepository,
+                dispatcher, auditLogger);
+        CustomerController customerController = new CustomerController(restaurantRepository, customers,
+                orderRepository, districtRepository, feeCalculator, orderNumbers, auditLogger, clock);
+
+        ConsoleUI ui = new ConsoleUI(customerController, courierController, restaurantRepository,
+                orderRepository, dispatcher, auditLogger, in, out, echo);
         ui.run();
     }
 

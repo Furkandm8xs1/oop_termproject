@@ -4,50 +4,139 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import foodflow.dal.FileAuditLogger;
+import foodflow.dal.JsonFileStore;
+import foodflow.dal.JsonRestaurantRepository;
+import foodflow.dal.RestaurantJsonMapper;
 import foodflow.domain.CustomerRegistry;
 import foodflow.domain.OrderNumberGenerator;
-import foodflow.domain.TestData;
+import foodflow.domain.controllers.CourierController;
+import foodflow.domain.controllers.CustomerController;
+import foodflow.domain.services.CourierDispatcher;
+import foodflow.domain.services.DeliveryFeeCalculator;
+import foodflow.infrastructure.JsonCourierRepository;
+import foodflow.infrastructure.JsonDistrictRepository;
+import foodflow.infrastructure.JsonOrderRepository;
 
+/**
+ * Runs whole console sessions with the real JSON DAL on copies of the data files in a temporary
+ * folder, at a fixed time (Friday 20 Nov 2026, 21:30), so the project's data folder is never changed.
+ */
 class ConsoleUITest {
 
+    @TempDir
+    Path tempDir;
+
     @Test
-    void fullSessionHandlesInvalidInputAndPlacesOrder_BR9() {
-        String script = String.join("\n",
+    void customerOwnerAndCourierWorkThroughOneOrder_BR9() throws IOException {
+        String output = runSession(
                 "unknowncmd",
-                "order",
+                "add R01-01 2",
+                "login owner R01 0000",
                 "register --name Ali Yılmaz --email ali@example.com --district Kadıköy --street Moda Cad. 5",
                 "restaurants --cuisine Turkish",
                 "menu R01",
-                "add R01-01 2",
-                "add R02-01 1",
+                "add R01-01 1",
+                "order",
+                "add R01-01 1",
                 "order",
                 "orders",
                 "cart",
+                "login courier C1",
+                "online",
+                "login owner R01 1120",
+                "orders",
+                "accept 1001 20",
+                "ready 1001",
+                "login courier C1",
+                "pickup 1001",
+                "deliver 1001",
+                "logout",
                 "exit");
 
+        assertTrue(output.contains("Error: Unknown command 'unknowncmd'"));
+        assertTrue(output.contains("Error: Please log in as a customer first"));
+        assertTrue(output.contains("Error: Wrong restaurant id or PIN."));
+        assertTrue(output.contains("Registered Ali Yılmaz <ali@example.com>. You are logged in."));
+        assertTrue(output.contains("customer ali@example.com > "));
+        assertTrue(output.contains("Kebapçı Mehmet"));
+        assertTrue(output.contains("is below the minimum basket"));
+        assertTrue(output.contains("Order #1001  status: PLACED"));
+        assertTrue(output.contains("#1001  Kebapçı Mehmet"));
+        assertTrue(output.contains("Your cart is empty."));
+        assertTrue(output.contains("You are online."));
+        assertTrue(output.contains("Logged in as owner of Kebapçı Mehmet."));
+        assertTrue(output.contains("Order #1001 accepted (ready in 20 min). Courier C1"));
+        assertTrue(output.contains("Order #1001 is READY."));
+        assertTrue(output.contains("Order #1001 picked up."));
+        assertTrue(output.contains("Order #1001 delivered."));
+        assertTrue(output.contains("Logged out."));
+        assertTrue(output.contains("Goodbye."));
+    }
+
+    @Test
+    void roleCommandsAreRefusedForTheWrongRole() throws IOException {
+        String output = runSession(
+                "accept 1001 20",
+                "pickup 1001",
+                "login customer nobody@example.com",
+                "login boss X",
+                "exit");
+
+        assertTrue(output.contains("Error: Please log in as a restaurant owner first"));
+        assertTrue(output.contains("Error: Please log in as a courier first"));
+        assertTrue(output.contains("Error: No customer with e-mail 'nobody@example.com'"));
+        assertTrue(output.contains("Error: Use: login customer EMAIL"));
+    }
+
+    /** Builds the application like App does, runs the given lines and returns everything printed. */
+    private String runSession(String... lines) throws IOException {
+        Path restaurantsFile = copyDataFile("restaurants.json");
+        Path districtsFile = copyDataFile("districts.json");
+        Path couriersFile = copyDataFile("couriers.json");
+        ZoneId istanbul = ZoneId.of("Europe/Istanbul");
+        Clock clock = Clock.fixed(LocalDateTime.of(2026, 11, 20, 21, 30).atZone(istanbul).toInstant(), istanbul);
+
+        JsonRestaurantRepository restaurants = new JsonRestaurantRepository(new JsonFileStore(),
+                new RestaurantJsonMapper(), restaurantsFile, tempDir.resolve("state/menus.json"));
+        restaurants.load();
+        JsonDistrictRepository districts = new JsonDistrictRepository(districtsFile);
+        JsonCourierRepository couriers = new JsonCourierRepository(couriersFile);
+        JsonOrderRepository orders = new JsonOrderRepository(tempDir.resolve("orders.json"));
+        FileAuditLogger logger = new FileAuditLogger(tempDir.resolve("foodflow.log"), clock);
+
+        CourierDispatcher dispatcher = new CourierDispatcher(couriers, districts, orders);
+        CourierController courierController = new CourierController(couriers, orders, dispatcher, logger);
+        CustomerController customerController = new CustomerController(restaurants, new CustomerRegistry(),
+                orders, districts, new DeliveryFeeCalculator(districts), new OrderNumberGenerator(), logger, clock);
+
+        String script = String.join("\n", lines);
         BufferedReader in = new BufferedReader(new StringReader(script));
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(buffer, true, StandardCharsets.UTF_8);
 
-        ConsoleUI ui = new ConsoleUI(TestData.catalog(), new CustomerRegistry(),
-                new OrderNumberGenerator(), in, out, false);
+        ConsoleUI ui = new ConsoleUI(customerController, courierController, restaurants, orders, dispatcher,
+                logger, in, out, true);
         ui.run();
+        return buffer.toString(StandardCharsets.UTF_8);
+    }
 
-        String output = buffer.toString(StandardCharsets.UTF_8);
-        assertTrue(output.contains("Error: Unknown command 'unknowncmd'"));
-        assertTrue(output.contains("Error: Identify yourself first"));
-        assertTrue(output.contains("Registered Ali Yılmaz <ali@example.com>."));
-        assertTrue(output.contains("Error: Your cart has items from Kebapçı Mehmet."));
-        assertTrue(output.contains("Order #1001  status: PLACED"));
-        assertTrue(output.contains("305.00 TL"));
-        assertTrue(output.contains("#1001  Kebapçı Mehmet"));
-        assertTrue(output.contains("Your cart is empty."));
-        assertTrue(output.contains("Goodbye."));
+    private Path copyDataFile(String name) throws IOException {
+        Path target = tempDir.resolve(name);
+        Files.copy(Path.of("data", name), target);
+        return target;
     }
 }
