@@ -2,6 +2,7 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName Arial
+skinparam defaultFontSize 14
 skinparam packageStyle rectangle
 set separator none
 
@@ -10,8 +11,9 @@ title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 8: CustomerControl
 package "foodflow.domain.controllers" {
 
     class CustomerController <<Controller>> {
-        - customers : CustomerRepository
         - restaurants : RestaurantRepository
+        - customerRepository : CustomerRepository
+        - customers : CustomerRegistry
         - orders : OrderRepository
         - districts : DistrictRepository
         - feeCalculator : DeliveryFeeCalculator
@@ -20,8 +22,9 @@ package "foodflow.domain.controllers" {
         - clock : Clock
         - activeCustomer : Customer
         - cart : Cart
-        + CustomerController(customers : CustomerRepository, restaurants : RestaurantRepository, orders : OrderRepository, districts : DistrictRepository, feeCalculator : DeliveryFeeCalculator, orderNumbers : OrderNumberGenerator, logger : AuditLogger, clock : Clock)
-        + registerCustomer(name : String, email : String, district : String, street : String) : Customer
+        + CustomerController(restaurants : RestaurantRepository, customerRepository : CustomerRepository, orders : OrderRepository, districts : DistrictRepository, feeCalculator : DeliveryFeeCalculator, orderNumbers : OrderNumberGenerator, logger : AuditLogger, clock : Clock)
+        + CustomerController(restaurants : RestaurantRepository, customers : CustomerRegistry, orders : OrderRepository, districts : DistrictRepository, feeCalculator : DeliveryFeeCalculator, orderNumbers : OrderNumberGenerator, logger : AuditLogger, clock : Clock)
+        + registerCustomer(name : String, email : String, districtName : String, street : String) : Customer
         + loginCustomer(email : String) : Customer
         + logout() : void
         + activeCustomer() : Customer
@@ -35,7 +38,8 @@ package "foodflow.domain.controllers" {
         + placeOrder() : Order
         + cancelOrder(orderNumber : int) : Order
         + listMyOrders() : List<Order>
-        - requireActiveCustomer(op : String) : Customer
+        - startSession(customer : Customer) : void
+        - requireActiveCustomer(operation : String) : void
         - summarizeCart() : CartSummary
         - currentDeliveryFee() : BigDecimal
         - actorLabel() : String
@@ -86,11 +90,8 @@ note left of CustomerController
   Cart BR-1..3/BR-10/BR-17, Restaurant BR-10/BR-11,
   Order BR-4..7/BR-13/BR-14, DeliveryFeeCalculator BR-12),
   saves the result (BR-18) and logs it (F18).
-  **Thin:** it contains no rule of its own except the
-  session check "a customer is logged in".
-  **SOLID — DIP:** depends only on interfaces of
-  foodflow.domain.repositories; tested with fakes
-  and Clock.fixed(...).
+  **SOLID — DIP:** depends on domain repository interfaces;
+  tested with fakes and Clock.fixed(...).
   Session state (activeCustomer, cart) lives here,
   not in the UI; the cart is not persisted (BR-18).
 end note

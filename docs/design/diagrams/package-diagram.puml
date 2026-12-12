@@ -3,11 +3,16 @@ skinparam packageStyle rectangle
 skinparam linetype ortho
 skinparam shadowing false
 skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+set separator none
 
 title FoodFlow Iteration 2 — Three-Tier Package Architecture (D6)
 
-package "foodflow.ui" as UI {
+package "foodflow (Composition Root)" as Root {
     class "App" as App <<Composition Root>>
+}
+
+package "foodflow.ui" as UI {
     class "ConsoleUI"
     enum "ActiveRole"
     class "Command"
@@ -16,6 +21,16 @@ package "foodflow.ui" as UI {
 }
 
 package "foodflow.domain" as Domain {
+    package "core (foodflow.domain)" as Core {
+        class "Customer"
+        class "CustomerRegistry"
+        class "DeliveryAddress"
+        class "Order"
+        enum "OrderStatus"
+        class "OrderNumberGenerator"
+        class "Texts"
+    }
+
     package "controllers" as Ctrl {
         class "CustomerController"
         class "OwnerController"
@@ -26,26 +41,20 @@ package "foodflow.domain" as Domain {
 
     package "model" as Model {
         abstract class "PlatformParticipant"
-        class "Customer"
-        class "RestaurantOwner"
         class "Courier"
         class "Restaurant"
         class "OpeningHours"
         class "MenuItem"
-        class "DeliveryAddress"
         class "District"
         class "DistrictDistance"
         class "Cart"
         class "CartLine"
-        class "Order"
         class "OrderLine"
-        enum "OrderStatus"
     }
 
     package "services" as Svc {
         class "CourierDispatcher"
         class "DeliveryFeeCalculator"
-        class "OrderNumberGenerator"
     }
 
     package "repositories" as Repo {
@@ -77,14 +86,18 @@ package "foodflow.dal" as DAL {
 
 ' Tier dependencies: ui -> domain <- dal (Dependency Inversion Principle)
 ConsoleUI ..> Ctrl : invokes system operations
-ConsoleUI ..> Model : reads results for formatting
-Ctrl ..> Model : delegates business rules
-Ctrl ..> Svc : delegates cross-entity rules
+ConsoleUI ..> Core : formats Customer & Order
+ConsoleUI ..> Model : formats catalog & courier results
+Ctrl ..> Core : delegates Customer & Order rules
+Ctrl ..> Model : delegates Cart, Restaurant & Courier rules
+Ctrl ..> Svc : delegates fee & dispatch policies
 Ctrl ..> Repo : persists & logs via interfaces
+Svc ..> Core
 Svc ..> Model
 Svc ..> Repo
 DAL ..|> Repo : implements (SOLID DIP)
-DAL ..> Model : maps stored fields explicitly
+DAL ..> Core : maps Customer & Order fields
+DAL ..> Model : maps Restaurant, Courier & District fields
 
 ' Composition root wires all three tiers once at start-up
 App ..> ConsoleUI : creates & starts
@@ -102,14 +115,14 @@ end note
 note bottom of Model
   **SOLID — SRP & LSP:**
   Each rule BR-1..BR-17 has one home class (SRP).
-  Customer, RestaurantOwner, and Courier specialize
-  PlatformParticipant consistently (LSP).
+  Courier specializes PlatformParticipant (LSP);
+  Restaurant owns ownerPin verification.
 end note
 
 note right of App
-  **Composition Root (UI Tier Entry):**
-  Only place allowed to reference DAL classes
-  to wire repositories, java.time.Clock,
+  **Composition Root (foodflow.App):**
+  Only class allowed to reference DAL classes
+  to wire repositories, java.time.Clock (--time),
   controllers, and ConsoleUI via constructors.
   Zero static mutable state.
 end note

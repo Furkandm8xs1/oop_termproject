@@ -2,6 +2,7 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName Arial
+skinparam defaultFontSize 14
 skinparam packageStyle rectangle
 set separator none
 
@@ -28,26 +29,25 @@ package "foodflow.domain.controllers" {
         + changeItemPrice(itemId : String, newPrice : BigDecimal) : void
         + setItemAvailability(itemId : String, available : boolean) : void
         - requireActiveRestaurantId(op : String) : String
+        - requireActiveRestaurant(restaurantId : String, op : String) : Restaurant
+        - requireRestaurantOrder(orderNumber : int, restaurantId : String, op : String) : Order
         - actorLabel() : String
     }
 
     class CourierController <<Controller>> {
-        - couriers : CourierRepository
-        - orders : OrderRepository
+        - courierRepository : CourierRepository
+        - orderRepository : OrderRepository
         - dispatcher : CourierDispatcher
-        - logger : AuditLogger
-        - activeCourierId : String
-        + CourierController(couriers : CourierRepository, orders : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger)
+        - auditLogger : AuditLogger
+        + CourierController(courierRepository : CourierRepository, orderRepository : OrderRepository, dispatcher : CourierDispatcher, auditLogger : AuditLogger)
+        + getCourier(courierId : String) : Courier
         + loginCourier(courierId : String, pin : String) : Courier
-        + logout() : void
-        + activeCourierId() : String
-        + viewCurrentJob() : Order
-        + goOnline() : Order
-        + goOffline() : void
-        + pickUpOrder(orderNumber : int) : Order
-        + deliverOrder(orderNumber : int) : Order
-        - requireActiveCourierId(op : String) : String
-        - actorLabel() : String
+        + listAllCouriers() : List<Courier>
+        + getAssignedOrder(courierId : String) : Optional<Order>
+        + pickUpOrder(courierId : String, orderNumber : int) : Order
+        + deliverOrder(courierId : String, orderNumber : int) : Order
+        + setAvailability(courierId : String, available : boolean) : Courier
+        - requireOrder(orderNumber : int) : Order
     }
 }
 
@@ -73,10 +73,10 @@ OwnerController --> OrderRepository : - orders
 OwnerController --> CourierDispatcher : - dispatcher
 OwnerController --> AuditLogger : - logger
 
-CourierController --> CourierRepository : - couriers
-CourierController --> OrderRepository : - orders
+CourierController --> CourierRepository : - courierRepository
+CourierController --> OrderRepository : - orderRepository
 CourierController --> CourierDispatcher : - dispatcher
-CourierController --> AuditLogger : - logger
+CourierController --> AuditLogger : - auditLogger
 
 OwnerController -[hidden]right- CourierController
 
@@ -92,11 +92,11 @@ end note
 
 note right of CourierController
   **GRASP — Controller (UC11, UC12, UC13):**
-  - Receives Courier system events from ConsoleUI.
-  - Delegates online/offline & single-job rules (BR-16) and
-    post-delivery district update (BR-15) to Courier, pickup/delivery
-    transitions (BR-14) to Order, and FIFO waiting-queue dispatch
-    (BR-15) to CourierDispatcher.
+  - Receives Courier system events from ConsoleUI (activeId).
+  - Delegates PIN check, online/offline & single-job rules (BR-16)
+    and post-delivery district update (BR-15) to Courier, pickup
+    and delivery transitions (BR-14) to Order, and FIFO waiting-queue
+    dispatch (BR-15) to CourierDispatcher.
   - **SOLID — DIP & SRP:** thin coordinator tested with fakes.
 end note
 @enduml

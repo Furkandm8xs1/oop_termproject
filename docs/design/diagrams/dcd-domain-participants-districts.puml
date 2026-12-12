@@ -2,65 +2,38 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName Arial
+skinparam defaultFontSize 14
 skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 45
+set separator none
 
 title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 1: Participants, Addresses & Districts)
 
-package "foodflow.domain.model" {
-
-    abstract class PlatformParticipant <<abstract>> {
-        + {abstract} participantId() : String
-        + {abstract} roleName() : String
-        + auditLabel() : String
-    }
+package "foodflow.domain" {
 
     class Customer {
         - name : String
         - email : String
         - address : DeliveryAddress
+        - orders : List<Order>
         + Customer(name : String, email : String, address : DeliveryAddress)
+        ~ addOrder(order : Order) : void
+        + orders() : List<Order>
+        + {static} ordersOf(customer : Customer) : List<Order>
         + name() : String
         + email() : String
         + address() : DeliveryAddress
-        + participantId() : String
-        + roleName() : String
         - {static} requireValidEmail(email : String) : String
         - {static} hasValidEmailFormat(value : String) : boolean
     }
 
-    class RestaurantOwner {
-        - restaurantId : String
-        - ownerPin : String
-        + RestaurantOwner(restaurantId : String, ownerPin : String)
-        + restaurantId() : String
-        + verifyPin(inputPin : String) : boolean
-        + participantId() : String
-        + roleName() : String
-    }
-
-    class Courier {
-        - id : String
-        - name : String
-        - pin : String
-        - currentDistrict : String
-        - online : boolean
-        - activeOrderNumber : Integer
-        + Courier(id : String, name : String, pin : String, startDistrict : String)
-        + Courier(id : String, name : String, pin : String, currentDistrict : String, online : boolean, activeOrderNumber : Integer)
-        + verifyPin(inputPin : String) : boolean
-        + isOnline() : boolean
-        + isFreeAndOnline() : boolean
-        + goOnline() : void
-        + goOffline() : void
-        + assignOrder(orderNumber : int) : void
-        + completeDelivery(orderNumber : int, deliveryDistrict : String) : void
-        + id() : String
-        + name() : String
-        + pin() : String
-        + currentDistrict() : String
-        + activeOrderNumber() : Integer
-        + participantId() : String
-        + roleName() : String
+    class CustomerRegistry {
+        - byEmail : Map<String, Customer>
+        + CustomerRegistry()
+        + register(name : String, email : String, address : DeliveryAddress) : Customer
+        + findByEmail(email : String) : Customer
+        + login(email : String) : Customer
     }
 
     class DeliveryAddress {
@@ -72,12 +45,48 @@ package "foodflow.domain.model" {
         + toString() : String
     }
 
+    class Texts <<utility>> {
+        - Texts()
+        + {static} requireText(value : String, field : String) : String
+        + {static} money(value : BigDecimal, field : String) : BigDecimal
+        + {static} normalize(value : String) : String
+    }
+}
+
+package "foodflow.domain.model" {
+
+    abstract class PlatformParticipant <<abstract>> {
+        - id : String
+        - name : String
+        - email : String
+        # PlatformParticipant(id : String, name : String, email : String)
+        + id() : String
+        + name() : String
+        + email() : String
+    }
+
+    class Courier {
+        - currentDistrict : String
+        - available : boolean
+        - activeOrderNumber : Integer
+        + Courier(id : String, name : String, email : String, currentDistrict : String)
+        + currentDistrict() : String
+        + pin() : String
+        + verifyPin(candidatePin : String) : boolean
+        + isAvailable() : boolean
+        + activeOrderNumber() : Integer
+        + assignOrder(orderNumber : int) : void
+        + completeDelivery(destinationDistrict : String) : void
+        + setAvailable(available : boolean) : void
+    }
+
     class District {
         - name : String
-        - sameDistrictKm : double
-        + District(name : String, sameDistrictKm : double)
+        - city : String
+        + District(name : String, city : String)
         + name() : String
-        + sameDistrictKm() : double
+        + city() : String
+        + toString() : String
     }
 
     class DistrictDistance {
@@ -88,25 +97,35 @@ package "foodflow.domain.model" {
         + fromDistrict() : String
         + toDistrict() : String
         + distanceKm() : double
+        + matches(from : String, to : String) : boolean
     }
 }
 
-PlatformParticipant <|-- Customer
-PlatformParticipant <|-- RestaurantOwner
 PlatformParticipant <|-- Courier
 Customer --> DeliveryAddress : - address
+CustomerRegistry --> Customer : - byEmail
 
-note left of PlatformParticipant
+Customer -[hidden]down- CustomerRegistry
+CustomerRegistry -[hidden]right- Texts
+District -[hidden]down- DistrictDistance
+
+note top of Customer
+  **GRASP — Information Expert:**
+  Validates BR-8 e-mail format (single '@',
+  no whitespace) and BR-4 non-null DeliveryAddress.
+end note
+
+note right of PlatformParticipant
   **SOLID — LSP:**
-  Customer, RestaurantOwner, and Courier
-  substitute uniformly as PlatformParticipant
-  for session identity & audit logging (F18).
+  Common participant identity base class;
+  Courier specializes it with PIN credential,
+  district, and single-job state.
 end note
 
 note bottom of Courier
   **GRASP — Information Expert:**
   Enforces BR-16 (at most one activeOrderNumber;
-  refuses goOffline() when holding an active job)
+  refuses setAvailable(false) while delivering)
   and BR-15 (updates currentDistrict on delivery).
 end note
 @enduml

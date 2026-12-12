@@ -3,7 +3,7 @@ skinparam style strictuml
 skinparam shadowing false
 skinparam defaultFontName Arial
 
-title Design Sequence Diagram — Courier Availability: goOnline & goOffline (D5)
+title Design Sequence Diagram — Courier Availability: setAvailability (online & offline) (D5)
 
 participant "ui : ConsoleUI" as UI
 participant "ctrl : CourierController" as Ctrl
@@ -16,37 +16,100 @@ participant "logger : AuditLogger" as Log
 
 note over Ctrl
   **GRASP Controller:**
-  Handles courier availability commands (goOnline, goOffline),
-  enforces BR-16 via Courier, and triggers FIFO waiting order
-  dispatch (BR-15) when a free courier becomes online.
+  Handles courier availability commands (online, offline) via
+  setAvailability(courierId, available), enforces BR-16 via Courier,
+  and triggers FIFO waiting order dispatch (BR-15) when available = true.
 end note
 
-== Part A: Courier Goes Online (OFFLINE -> ONLINE & FIFO Queue Check) ==
+== Part A: Courier Goes Online (OFFLINE -> AVAILABLE & FIFO Queue Check) ==
 
-UI -> Ctrl : goOnline() : Order
+UI -> Ctrl : setAvailability(courierId : String, available : true) : Courier
 activate Ctrl
 
-alt activeCourierId == null
-    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
-else authenticated courier
-    Ctrl -> CourierRepo : findById(activeCourierId : String) : Courier
-    activate CourierRepo
-    CourierRepo --> Ctrl : courier
-    deactivate CourierRepo
-    note right of CourierRepo
-      **SOLID DIP:**
-      Controller depends on
-      CourierRepository interface.
-    end note
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier
+deactivate CourierRepo
+note right of CourierRepo
+  **SOLID DIP:**
+  Controller depends on
+  CourierRepository interface.
+end note
 
-    Ctrl -> Cour : goOnline() : void
+Ctrl -> Cour : setAvailable(available : true) : void
+activate Cour
+note right of Cour
+  **GRASP Information Expert:**
+  Verifies activeOrderNumber == null (BR-16)
+  and sets available = true.
+end note
+Cour --> Ctrl : void
+deactivate Cour
+
+Ctrl -> CourierRepo : save(courier : Courier) : void
+activate CourierRepo
+CourierRepo --> Ctrl : void (persisted, BR-18)
+deactivate CourierRepo
+
+Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+
+Ctrl -> Disp : dispatchNextWaitingTo(courier : Courier) : Optional<Order>
+activate Disp
+note right of Disp
+  **GRASP Pure Fabrication / Low Coupling:**
+  Assigns the oldest waiting ACCEPTED/READY order
+  (FIFO) when a free courier becomes online (BR-15).
+end note
+
+Disp -> OrderRepo : dequeueWaitingOrder() : Order
+activate OrderRepo
+OrderRepo --> Disp : nextOrder (or null if queue empty)
+deactivate OrderRepo
+
+alt nextOrder != null (ACCEPTED or READY and unassigned)
+    Disp -> NextOrd : assignCourier(courierId : String) : void
+    Disp -> Cour : assignOrder(orderNumber : int) : void
     activate Cour
-    note right of Cour
-      **GRASP Information Expert:**
-      Sets online = true.
-    end note
-    Cour --> Ctrl : void
+    Cour --> Disp : void (activeOrderNumber = nextOrder.number())
+    deactivate Cour
+
+    Disp -> OrderRepo : save(nextOrder : Order) : void
+    Disp -> CourierRepo : save(courier : Courier) : void
+    Disp --> Ctrl : Optional.of(nextOrder)
+    Ctrl -> Log : logOperation("system", "AUTO_DISPATCH", detail : String) : void
+else waiting queue empty
+    Disp --> Ctrl : Optional.empty()
+end
+deactivate Disp
+
+Ctrl --> UI : courier
+deactivate Ctrl
+
+== Part B: Courier Goes Offline (AVAILABLE -> OFFLINE) ==
+
+UI -> Ctrl : setAvailability(courierId : String, available : false) : Courier
+activate Ctrl
+
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier
+deactivate CourierRepo
+
+Ctrl -> Cour : setAvailable(available : false) : void
+activate Cour
+note right of Cour
+  **GRASP Information Expert (BR-16):**
+  Refuses changing online status while
+  activeOrderNumber != null.
+end note
+
+alt courier.activeOrderNumber() != null [BR-16]
+    Cour --> Ctrl : throw IllegalStateException("Courier cannot change online status while delivering order #" + activeOrderNumber)
+    deactivate Cour
+    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl --> UI : propagate exception (caught by UI, BR-9)
+else no active order (activeOrderNumber == null)
+    Cour --> Ctrl : void (available = false)
     deactivate Cour
 
     Ctrl -> CourierRepo : save(courier : Courier) : void
@@ -54,81 +117,8 @@ else authenticated courier
     CourierRepo --> Ctrl : void (persisted, BR-18)
     deactivate CourierRepo
 
-    alt courier.isFreeAndOnline() [BR-15, BR-16]
-        Ctrl -> Disp : dispatchNextWaitingOrder(freeCourier : Courier) : Order
-        activate Disp
-        note right of Disp
-          **GRASP Pure Fabrication / Low Coupling:**
-          Assigns the oldest waiting ACCEPTED order (FIFO)
-          when a free courier becomes online (BR-15).
-        end note
-
-        Disp -> OrderRepo : dequeueWaitingOrder() : Order
-        activate OrderRepo
-        OrderRepo --> Disp : nextOrder (or null if queue empty)
-        deactivate OrderRepo
-
-        alt nextOrder != null
-            Disp -> Cour : assignOrder(orderNumber : int) : void
-            activate Cour
-            Cour --> Disp : void (activeOrderNumber = nextOrder.number())
-            deactivate Cour
-
-            Disp -> NextOrd : assignCourier(courierId : String) : void
-            Disp -> CourierRepo : save(courier : Courier) : void
-            Disp -> OrderRepo : save(nextOrder : Order) : void
-            Disp --> Ctrl : nextOrder
-        else waiting queue empty
-            Disp --> Ctrl : null
-        end
-        deactivate Disp
-    end
-
     Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-    Ctrl --> UI : nextOrder (or null if none waiting)
-end
-
-deactivate Ctrl
-
-== Part B: Courier Goes Offline (ONLINE -> OFFLINE) ==
-
-UI -> Ctrl : goOffline() : void
-activate Ctrl
-
-alt activeCourierId == null
-    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
-else authenticated courier
-    Ctrl -> CourierRepo : findById(activeCourierId : String) : Courier
-    activate CourierRepo
-    CourierRepo --> Ctrl : courier
-    deactivate CourierRepo
-
-    Ctrl -> Cour : goOffline() : void
-    activate Cour
-    note right of Cour
-      **GRASP Information Expert (BR-16):**
-      Refuses to go offline while activeOrderNumber != null
-      (courier holds an undelivered active order).
-    end note
-
-    alt courier.activeOrderNumber() != null [BR-16]
-        Cour --> Ctrl : throw IllegalStateException("Cannot go offline with active order #" + activeOrderNumber)
-        deactivate Cour
-        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-        Ctrl --> UI : propagate exception (caught by UI, BR-9)
-    else no active order (activeOrderNumber == null)
-        Cour --> Ctrl : void (online = false)
-        deactivate Cour
-
-        Ctrl -> CourierRepo : save(courier : Courier) : void
-        activate CourierRepo
-        CourierRepo --> Ctrl : void (persisted, BR-18)
-        deactivate CourierRepo
-
-        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-        Ctrl --> UI : void
-    end
+    Ctrl --> UI : courier
 end
 
 deactivate Ctrl

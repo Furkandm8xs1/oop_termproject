@@ -73,7 +73,7 @@ else customer logged in
 
             Ctrl -> Ctrl : summarizeCart() : CartSummary
             activate Ctrl
-            Ctrl -> Fee : calculateFee(restaurantDistrict : String, deliveryDistrict : String) : BigDecimal
+            Ctrl -> Fee : calculate(restaurantDistrict : String, customerDistrict : String, subtotal : BigDecimal) : BigDecimal
             activate Fee
             note right of Fee
               **GRASP Pure Fabrication:**

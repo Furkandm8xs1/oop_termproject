@@ -43,6 +43,7 @@ package "foodflow.dal" {
 
     class DistrictJsonMapper {
         + DistrictJsonMapper()
+        + sameDistrictKmFromJson(root : JsonObject) : double
         + districtsFromJson(root : JsonObject) : List<District>
         + distancesFromJson(root : JsonObject) : List<DistrictDistance>
     }
@@ -57,6 +58,8 @@ package "foodflow.dal" {
         + {static} requireObject(json : JsonObject, field : String) : JsonObject
         + {static} optionalString(json : JsonObject, field : String) : String
         + {static} optionalInteger(json : JsonObject, field : String) : Integer
+        ~ {static} requireDouble(json : JsonObject, field : String) : double
+        ~ {static} normalizeKey(text : String) : String
     }
 }
 
@@ -79,10 +82,10 @@ note top of OrderJsonMapper
   **Explicit field-by-field mapping (Section 7):**
   number, status, customerEmail, restaurantId/Name/District,
   lines[itemId, itemName, unitPrice, quantity, lineTotal],
-  subtotal, deliveryFee, total, placedAt, preparationMinutes,
+  subtotal, deliveryFee, total, preparationMinutes,
   rejectionReason, assignedCourierId.
   Money stored as string ("29.00") to preserve BigDecimal scale.
-  Rebuilds via Order.restore(...) keeping stored fee/prices (BR-7, BR-17).
+  Rebuilds via Order.reconstitute(...) keeping stored fee/prices (BR-7, BR-17).
 end note
 
 note top of RestaurantJsonMapper

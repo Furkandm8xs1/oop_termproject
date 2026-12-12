@@ -2,36 +2,47 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName Arial
+skinparam defaultFontSize 14
 skinparam packageStyle rectangle
 set separator none
 
 title FoodFlow Iteration 2 — Design Class Diagram (D4, Part 7: UI Tier — Console, Commands, Formatting & Composition Root)
 
-package "foodflow.ui" {
-
+package "foodflow" {
     class App <<Composition Root>> {
         - App()
         + {static} main(args : String[]) : void
-        - {static} createClock(args : String[]) : Clock
+        ~ {static} createClock(args : String[]) : Clock
+        ~ {static} resolveDataFile(args : String[]) : String
+        - {static} isEchoEnabled() : boolean
     }
+}
+
+package "foodflow.ui" {
 
     class ConsoleUI {
         - customerController : CustomerController
         - ownerController : OwnerController
         - courierController : CourierController
-        - formatter : ConsoleFormatter
         - in : BufferedReader
         - out : PrintStream
+        - echo : boolean
+        - formatter : ConsoleFormatter
         - activeRole : ActiveRole
-        + ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)
+        - activeId : String
+        + ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, in : BufferedReader, out : PrintStream, echo : boolean)
+        + ConsoleUI(customerController : CustomerController, courierController : CourierController, restaurants : RestaurantRepository, orders : OrderRepository, dispatcher : CourierDispatcher, logger : AuditLogger, in : BufferedReader, out : PrintStream, echo : boolean)
         + run() : void
-        - execute(command : Command) : boolean
         - prompt() : String
+        - execute(command : Command) : boolean
+        - executeRoleCommand(command : Command) : void
         - handleLogin(command : Command) : void
         - handleLogout() : void
-        - handleCustomerCommand(command : Command) : void
-        - handleOwnerCommand(command : Command) : void
-        - handleCourierCommand(command : Command) : void
+        - endCurrentSession() : void
+        - handleOrders() : void
+        - handleCustomerCommand(command : Command) : boolean
+        - handleOwnerCommand(command : Command) : boolean
+        - handleCourierCommand(command : Command) : boolean
         - printHelp() : void
     }
 
@@ -66,8 +77,7 @@ package "foodflow.ui" {
         + cart(cart : CartSummary) : String
         + receipt(order : Order) : String
         + orderHistory(orders : List<Order>) : String
-        + restaurantOrders(orders : List<Order>) : String
-        + courierJob(order : Order) : String
+        + courierList(couriers : List<Courier>) : String
     }
 
     class InvalidInputException {
@@ -94,7 +104,6 @@ hide RestaurantSummary members
 RuntimeException <|-- InvalidInputException
 
 App ..> ConsoleUI : <<create>>
-App ..> ConsoleFormatter : <<create>>
 ConsoleUI --> CustomerController : - customerController
 ConsoleUI --> OwnerController : - ownerController
 ConsoleUI --> CourierController : - courierController
@@ -112,7 +121,7 @@ note right of ConsoleUI
   and prints the formatted result. No business rules:
   every refusal comes from the domain as an exception,
   is caught in run() and shown in one line (BR-9).
-  activeRole only selects the prompt and the command set
+  activeRole and activeId select the prompt and command set
   (customer ali@x.com > / owner R01 > / courier C01 >).
 end note
 
