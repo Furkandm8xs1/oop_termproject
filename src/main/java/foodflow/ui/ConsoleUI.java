@@ -18,15 +18,22 @@ import foodflow.domain.Restaurant;
 import foodflow.domain.RestaurantCatalog;
 import foodflow.domain.controllers.CourierController;
 import foodflow.domain.model.Courier;
+import foodflow.dal.CourierJsonMapper;
+import foodflow.dal.CustomerJsonMapper;
+import foodflow.dal.DistrictJsonMapper;
+import foodflow.dal.FileAuditLogger;
+import foodflow.dal.JsonCourierRepository;
+import foodflow.dal.JsonCustomerRepository;
+import foodflow.dal.JsonDistrictRepository;
+import foodflow.dal.JsonFileStore;
+import foodflow.dal.JsonOrderRepository;
+import foodflow.dal.OrderJsonMapper;
 import foodflow.domain.repositories.AuditLogger;
 import foodflow.domain.repositories.CourierRepository;
+import foodflow.domain.repositories.DistrictRepository;
 import foodflow.domain.repositories.OrderRepository;
 import foodflow.domain.services.CourierDispatcher;
-import foodflow.dal.FileAuditLogger;
 import java.time.Clock;
-import foodflow.infrastructure.JsonCourierRepository;
-import foodflow.infrastructure.JsonDistrictRepository;
-import foodflow.infrastructure.JsonOrderRepository;
 
 /** Reads console commands, delegates to domain objects, and prints formatted results. */
 public final class ConsoleUI {
@@ -51,18 +58,44 @@ public final class ConsoleUI {
     public ConsoleUI(RestaurantCatalog catalog, CustomerRegistry customers,
                      OrderNumberGenerator orderNumbers, BufferedReader in, PrintStream out, boolean echo) {
         this(catalog, customers, orderNumbers,
-                new JsonOrderRepository(Path.of("target/test-runtime-orders.json")),
-                new JsonCourierRepository(Path.of("target/test-runtime-couriers.json")),
-                new JsonDistrictRepository(Path.of("data/districts.json")),
-                new FileAuditLogger(Path.of("target/test-runtime-audit.log"), Clock.systemDefaultZone()), 
+                createDefaultOrderRepo(),
+                createDefaultCourierRepo(),
+                createDefaultDistrictRepo(),
+                new FileAuditLogger(Path.of("target/test-runtime-audit.log"), Clock.systemDefaultZone()),
                 in, out, echo);
+    }
+
+    private static OrderRepository createDefaultOrderRepo() {
+        JsonFileStore store = new JsonFileStore();
+        JsonCustomerRepository custRepo = new JsonCustomerRepository(
+                store, new CustomerJsonMapper(), Path.of("target/test-runtime-customers.json"));
+        JsonOrderRepository orderRepo = new JsonOrderRepository(
+                store, new OrderJsonMapper(), custRepo, Path.of("target/test-runtime-orders.json"));
+        return orderRepo;
+    }
+
+    private static CourierRepository createDefaultCourierRepo() {
+        JsonFileStore store = new JsonFileStore();
+        JsonCourierRepository repo = new JsonCourierRepository(
+                store, new CourierJsonMapper(),
+                Path.of("data/couriers.json"), Path.of("target/test-runtime-couriers.json"));
+        repo.load();
+        return repo;
+    }
+
+    private static DistrictRepository createDefaultDistrictRepo() {
+        JsonFileStore store = new JsonFileStore();
+        JsonDistrictRepository repo = new JsonDistrictRepository(
+                store, new DistrictJsonMapper(), Path.of("data/districts.json"));
+        repo.load();
+        return repo;
     }
 
     public ConsoleUI(RestaurantCatalog catalog, CustomerRegistry customers,
                      OrderNumberGenerator orderNumbers,
                      OrderRepository orderRepository,
                      CourierRepository courierRepository,
-                     JsonDistrictRepository districtRepository,
+                     DistrictRepository districtRepository,
                      AuditLogger auditLogger,
                      BufferedReader in, PrintStream out, boolean echo) {
         this.catalog = catalog;
