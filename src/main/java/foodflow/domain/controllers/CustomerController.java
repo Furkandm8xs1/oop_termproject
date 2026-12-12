@@ -9,11 +9,8 @@ import foodflow.domain.Customer;
 import foodflow.domain.CustomerRegistry;
 import foodflow.domain.DeliveryAddress;
 import foodflow.domain.Order;
-import foodflow.domain.OrderLine;
 import foodflow.domain.OrderNumberGenerator;
-import foodflow.domain.OrderStatus;
 import foodflow.domain.model.Cart;
-import foodflow.domain.model.CartLine;
 import foodflow.domain.model.District;
 import foodflow.domain.model.MenuItem;
 import foodflow.domain.model.Restaurant;
@@ -308,35 +305,20 @@ public final class CustomerController {
      */
     public Order placeOrder() {
         requireActiveCustomer("placeOrder");
+        Order order;
         try {
-            cart.validateReadyForCheckout(clock);
+            if (cart.isEmpty()) {
+                throw new IllegalStateException("Your cart is empty. Add items before ordering.");
+            }
+            BigDecimal fee = currentDeliveryFee();
+            // GRASP Creator & Information Expert: Order validates checkout rules, snapshots lines, and clears cart.
+            order = Order.place(orderNumbers, activeCustomer, cart, fee, clock);
         } catch (RuntimeException e) {
             logger.logRefusal(actorLabel(), "placeOrder", e.getMessage());
             throw e;
         }
-        Restaurant restaurant = cart.restaurant();
-        BigDecimal subtotal = cart.subtotal();
-        BigDecimal fee = currentDeliveryFee();
-        BigDecimal total = cart.totalWithFee(fee);
-
-        // BR-7: snapshot of name and price, so later price changes do not change the order.
-        List<OrderLine> orderLines = new ArrayList<>();
-        for (CartLine line : cart.lines()) {
-            MenuItem item = line.item();
-            OrderLine orderLine = new OrderLine(item.id(), item.name(), item.price(), line.quantity(),
-                    line.lineTotal());
-            orderLines.add(orderLine);
-        }
-
-        int number = orderNumbers.next();
-        // Order.place still takes the Iteration 1 Cart, so the new PLACED order is built with the
-        // general Order factory until Order.place accepts the I2 Cart (see the I2 report).
-        Order order = Order.reconstitute(number, OrderStatus.PLACED, activeCustomer,
-                restaurant.id(), restaurant.name(), restaurant.district(), orderLines,
-                subtotal, fee, total, null, null, null);
         orders.save(order);
-        cart.clear();
-        logger.logOperation(actorLabel(), "placeOrder", "Order #" + number + " total " + total);
+        logger.logOperation(actorLabel(), "placeOrder", "Order #" + order.number() + " total " + order.total());
         return order;
     }
 

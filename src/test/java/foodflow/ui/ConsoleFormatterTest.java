@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import foodflow.domain.Customer;
 import foodflow.domain.DeliveryAddress;
 import foodflow.domain.Order;
-import foodflow.domain.OrderLine;
 import foodflow.domain.OrderStatus;
 import foodflow.domain.controllers.CartSummary;
 import foodflow.domain.controllers.RestaurantSummary;
@@ -27,6 +26,7 @@ import foodflow.domain.model.Cart;
 import foodflow.domain.model.Courier;
 import foodflow.domain.model.MenuItem;
 import foodflow.domain.model.OpeningHours;
+import foodflow.domain.model.OrderLine;
 import foodflow.domain.model.Restaurant;
 
 class ConsoleFormatterTest {

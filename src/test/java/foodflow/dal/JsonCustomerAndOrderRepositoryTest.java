@@ -3,8 +3,8 @@ package foodflow.dal;
 import foodflow.domain.Customer;
 import foodflow.domain.DeliveryAddress;
 import foodflow.domain.Order;
-import foodflow.domain.OrderLine;
 import foodflow.domain.OrderStatus;
+import foodflow.domain.model.OrderLine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

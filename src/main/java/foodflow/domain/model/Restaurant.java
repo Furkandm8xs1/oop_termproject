@@ -1,5 +1,6 @@
 package foodflow.domain.model;
 
+import foodflow.domain.Texts;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;

@@ -1,14 +1,13 @@
-package foodflow.domain;
-
-import java.math.BigDecimal;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import org.junit.jupiter.api.Test;
+package foodflow.domain.model;
 
 import static foodflow.domain.TestData.item;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** BR-1 (price and quantity) for the smallest domain objects. */
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+
+/** BR-1 (price and quantity) for CartLine and MenuItem. */
 class CartLineAndMenuItemTest {
 
     private final MenuItem lahmacun = item("R01-01", "Lahmacun", "Main", "140.0");
@@ -38,7 +37,6 @@ class CartLineAndMenuItemTest {
     void zeroNegativeAndRoundedToZeroPricesAreRejected_BR1() {
         assertThrows(IllegalArgumentException.class, () -> item("X-1", "Free", "Main", "0"));
         assertThrows(IllegalArgumentException.class, () -> item("X-2", "Minus", "Main", "-0.01"));
-        // 0.004 is scaled to 0.00, so the item would be free: not allowed
         assertThrows(IllegalArgumentException.class, () -> item("X-3", "Tiny", "Main", "0.004"));
         assertEquals(new BigDecimal("0.01"), item("X-4", "Cheap", "Main", "0.01").price());
     }

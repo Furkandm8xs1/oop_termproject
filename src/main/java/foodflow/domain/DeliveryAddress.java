@@ -2,21 +2,24 @@ package foodflow.domain;
 
 import java.util.Objects;
 
-/** A delivery address: district and street. Immutable. */
+/** Immutable delivery address value object holding district and street (SOLID SRP, BR-4). */
 public final class DeliveryAddress {
 
     private final String district;
     private final String street;
 
+    /** Creates an immutable delivery address with non-blank district and street. */
     public DeliveryAddress(String district, String street) {
         this.district = Texts.requireText(district, "District");
         this.street = Texts.requireText(street, "Street");
     }
 
+    /** Returns the delivery district name. */
     public String district() {
         return district;
     }
 
+    /** Returns the street address. */
     public String street() {
         return street;
     }

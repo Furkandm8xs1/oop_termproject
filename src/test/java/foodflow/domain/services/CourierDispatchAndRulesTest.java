@@ -6,9 +6,11 @@ import foodflow.dal.JsonFileStore;
 import foodflow.domain.Customer;
 import foodflow.domain.DeliveryAddress;
 import foodflow.domain.Order;
-import foodflow.domain.OrderLine;
 import foodflow.domain.OrderStatus;
+import foodflow.domain.controllers.CourierController;
 import foodflow.domain.model.Courier;
+import foodflow.domain.model.OrderLine;
+import foodflow.domain.repositories.AuditLogger;
 import foodflow.domain.repositories.CourierRepository;
 import foodflow.domain.repositories.OrderRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,6 +95,34 @@ class CourierDispatchAndRulesTest {
     }
 
     @Test
+    void dispatchesWaitingOrderEvenAfterOwnerMarksItReady_BR14_BR15() {
+        Courier c01 = new Courier("C01", "Ahmet Kaya", "1111", "Kadıköy");
+        c01.setAvailable(false);
+        couriers.save(c01);
+
+        Order waitingOrder = acceptedOrder(1001, "Kadıköy", "Kadıköy");
+        orders.save(waitingOrder);
+
+        // No courier free when accepted -> queued FIFO.
+        assertTrue(dispatcher.dispatch(waitingOrder).isEmpty());
+        assertEquals(List.of(1001), orders.waitingOrderNumbers());
+
+        // Owner marks the queued order READY before a courier comes online (BR-14).
+        waitingOrder.markReady();
+        orders.save(waitingOrder);
+
+        // Courier comes online -> READY waiting order is still assigned and can be picked up.
+        c01.setAvailable(true);
+        Optional<Order> assigned = dispatcher.dispatchNextWaitingTo(c01);
+
+        assertTrue(assigned.isPresent());
+        assertEquals(1001, assigned.get().number());
+        assertEquals("C01", waitingOrder.assignedCourierId());
+        assertEquals(1001, c01.activeOrderNumber());
+        assertTrue(orders.waitingOrderNumbers().isEmpty());
+    }
+
+    @Test
     void courierWithActiveJobCannotGoOfflineOrTakeSecondOrder_BR16() {
         Courier c01 = new Courier("C01", "Ahmet Kaya", "1111", "Kadıköy");
         c01.assignOrder(1001);
@@ -104,6 +134,33 @@ class CourierDispatchAndRulesTest {
         c01.completeDelivery("Beşiktaş");
         assertEquals("Beşiktaş", c01.currentDistrict());
         assertTrue(c01.isAvailable());
+    }
+
+    @Test
+    void courierControllerLoginVerifiesPinAndLogsRefusals() {
+        Courier c01 = new Courier("C01", "Ahmet Kaya", "1111", "Kadıköy");
+        couriers.save(c01);
+        List<String> logs = new ArrayList<>();
+        AuditLogger auditLogger = new AuditLogger() {
+            @Override
+            public void logOperation(String actor, String op, String detail) {
+                logs.add("OK " + actor + " " + op);
+            }
+
+            @Override
+            public void logRefusal(String actor, String op, String reason) {
+                logs.add("REFUSED " + actor + " " + op);
+            }
+        };
+        CourierController controller = new CourierController(couriers, orders, dispatcher, auditLogger);
+
+        assertThrows(IllegalArgumentException.class, () -> controller.loginCourier("C99", "1111"));
+        assertThrows(IllegalArgumentException.class, () -> controller.loginCourier("C01", "9999"));
+        assertEquals(c01, controller.loginCourier("C01", " 1111 "));
+        assertEquals(List.of(
+                "REFUSED courier:unauthenticated LOGIN_COURIER",
+                "REFUSED courier:unauthenticated LOGIN_COURIER",
+                "OK courier:C01 LOGIN_COURIER"), logs);
     }
 
     private static Order acceptedOrder(int number, String restaurantDistrict, String customerDistrict) {

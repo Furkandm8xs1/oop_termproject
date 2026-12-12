@@ -23,6 +23,7 @@ public final class CourierController {
     private final CourierDispatcher dispatcher;
     private final AuditLogger auditLogger;
 
+    /** Creates the courier controller with its domain repository and service collaborators (SOLID DIP). */
     public CourierController(CourierRepository courierRepository,
                              OrderRepository orderRepository,
                              CourierDispatcher dispatcher,
@@ -33,6 +34,7 @@ public final class CourierController {
         this.auditLogger = Objects.requireNonNull(auditLogger, "AuditLogger is required");
     }
 
+    /** Finds a courier by ID or throws {@link IllegalArgumentException} if unknown. */
     public Courier getCourier(String courierId) {
         String id = Texts.requireText(courierId, "Courier ID");
         Courier courier = courierRepository.findById(id);
@@ -42,10 +44,35 @@ public final class CourierController {
         return courier;
     }
 
+    /**
+     * Authenticates a courier using courier ID and PIN (Brief Section 2, UC11, F12, F18).
+     */
+    public Courier loginCourier(String courierId, String pin) {
+        Courier courier = null;
+        if (courierId != null && !courierId.isBlank()) {
+            courier = courierRepository.findById(courierId.trim());
+        }
+        if (courier == null) {
+            String reason = "Unknown courier: " + courierId;
+            auditLogger.logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason);
+            throw new IllegalArgumentException(reason);
+        }
+        if (!courier.verifyPin(pin)) {
+            String reason = "Invalid PIN for courier " + courier.id();
+            auditLogger.logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason);
+            throw new IllegalArgumentException(reason);
+        }
+        auditLogger.logOperation("courier:" + courier.id(), "LOGIN_COURIER",
+                "Authenticated courier " + courier.id());
+        return courier;
+    }
+
+    /** Returns all registered couriers in repository order. */
     public List<Courier> listAllCouriers() {
         return courierRepository.findAll();
     }
 
+    /** Returns the currently assigned active order of the given courier, if any (F16). */
     public Optional<Order> getAssignedOrder(String courierId) {
         Courier courier = getCourier(courierId);
         Integer activeNumber = courier.activeOrderNumber();

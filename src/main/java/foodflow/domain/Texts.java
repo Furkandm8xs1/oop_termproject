@@ -5,12 +5,13 @@ import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.util.Locale;
 
-/** Small helpers shared across domain packages (validation and text matching). */
+/** Small helpers shared across domain packages (SOLID SRP: validation, money scaling, and text matching). */
 public final class Texts {
 
     private Texts() {
     }
 
+    /** Ensures the given string is non-null and non-blank, returning its trimmed value. */
     public static String requireText(String value, String field) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be empty.");

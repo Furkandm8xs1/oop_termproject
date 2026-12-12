@@ -1,5 +1,6 @@
 package foodflow.domain.model;
 
+import foodflow.domain.Texts;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;

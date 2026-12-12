@@ -1,5 +1,7 @@
 package foodflow.domain;
 
+import static foodflow.domain.TestData.DEFAULT_DELIVERY_FEE;
+import static foodflow.domain.TestData.OPEN_CLOCK;
 import static foodflow.domain.TestData.ali;
 import static foodflow.domain.TestData.kebab;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import foodflow.domain.model.Cart;
+import foodflow.domain.model.MenuItem;
+import foodflow.domain.model.Restaurant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,8 +28,8 @@ class OrderLifecycleRulesTest {
         Restaurant restaurant = kebab();
         MenuItem lahmacun = restaurant.getItem("R01-01");
         Cart cart = new Cart();
-        cart.addItem(restaurant, lahmacun, 2);
-        order = Order.place(new OrderNumberGenerator(), ali(), cart);
+        cart.addItem(restaurant, lahmacun, 2, OPEN_CLOCK);
+        order = Order.place(new OrderNumberGenerator(), ali(), cart, DEFAULT_DELIVERY_FEE, OPEN_CLOCK);
     }
 
     @Test
@@ -162,7 +167,7 @@ class OrderLifecycleRulesTest {
         Restaurant restaurant = kebab();
         MenuItem lahmacun = restaurant.getItem("R01-01");
         Cart cart = new Cart();
-        cart.addItem(restaurant, lahmacun, 2);
-        return Order.place(new OrderNumberGenerator(), ali(), cart);
+        cart.addItem(restaurant, lahmacun, 2, OPEN_CLOCK);
+        return Order.place(new OrderNumberGenerator(), ali(), cart, DEFAULT_DELIVERY_FEE, OPEN_CLOCK);
     }
 }
