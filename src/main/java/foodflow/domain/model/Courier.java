@@ -44,9 +44,11 @@ public final class Courier extends PlatformParticipant {
         this.available = true;
     }
 
+    /** Toggles courier online availability; refused while holding an active job (BR-16). */
     public void setAvailable(boolean available) {
-        if (available && activeOrderNumber != null) {
-            throw new IllegalStateException("Cannot mark courier available while delivering order #" + activeOrderNumber);
+        if (activeOrderNumber != null) {
+            throw new IllegalStateException("Courier " + id()
+                    + " cannot change online status while delivering order #" + activeOrderNumber + ".");
         }
         this.available = available;
     }

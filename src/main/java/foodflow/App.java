@@ -9,7 +9,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.List;
+
 import foodflow.dal.CourierJsonMapper;
 import foodflow.dal.CustomerJsonMapper;
 import foodflow.dal.DataAccessException;
@@ -20,29 +20,35 @@ import foodflow.dal.JsonCustomerRepository;
 import foodflow.dal.JsonDistrictRepository;
 import foodflow.dal.JsonFileStore;
 import foodflow.dal.JsonOrderRepository;
+import foodflow.dal.JsonRestaurantRepository;
 import foodflow.dal.OrderJsonMapper;
-import foodflow.domain.CustomerRegistry;
+import foodflow.dal.RestaurantJsonMapper;
 import foodflow.domain.OrderNumberGenerator;
-import foodflow.domain.Restaurant;
-import foodflow.domain.RestaurantCatalog;
-import foodflow.infrastructure.DataLoadException;
-import foodflow.infrastructure.JsonRestaurantLoader;
+import foodflow.domain.controllers.CourierController;
+import foodflow.domain.controllers.CustomerController;
+import foodflow.domain.controllers.OwnerController;
+import foodflow.domain.services.CourierDispatcher;
+import foodflow.domain.services.DeliveryFeeCalculator;
 import foodflow.ui.ConsoleUI;
 
-/** Creates and connects the objects, then starts the console UI. */
+/**
+ * Composition root of FoodFlow: creates the Clock, DAL repositories, domain services,
+ * three controllers and console UI via constructor injection (SOLID DIP, D6).
+ */
 public final class App {
 
+    // Composition Root (D6): the only class that names concrete foodflow.dal implementations.
     private static final String DEFAULT_DATA_FILE = "data/restaurants.json";
     private static final String DEFAULT_DISTRICTS_FILE = "data/districts.json";
     private static final String DEFAULT_COURIERS_FILE = "data/couriers.json";
-    private static final String DEFAULT_COURIERS_STATE_FILE = "data/state/couriers.json";
-    private static final String DEFAULT_CUSTOMERS_STATE_FILE = "data/state/customers.json";
-    private static final String DEFAULT_ORDERS_STATE_FILE = "data/state/orders.json";
+    private static final String MENU_STATE_FILE = "data/state/menus.json";
+    private static final String COURIERS_STATE_FILE = "data/state/couriers.json";
+    private static final String CUSTOMERS_STATE_FILE = "data/state/customers.json";
+    private static final String ORDERS_STATE_FILE = "data/state/orders.json";
     private static final String DEFAULT_AUDIT_FILE = "logs/foodflow.log";
 
     private static final String BANNER = """
              _____                 _ _____ _
-
             |  ___|__   ___   __| |  ___| | _____      __
             | |_ / _ \\ / _ \\ / _` | |_  | |/ _ \\ \\ /\\ / /
             |  _| (_) | (_) | (_| |  _| | | (_) \\ V  V /
@@ -52,6 +58,7 @@ public final class App {
     private App() {
     }
 
+    /** Starts the FoodFlow console application. */
     public static void main(String[] args) {
         Clock clock;
         String dataFile;
@@ -68,37 +75,26 @@ public final class App {
         InputStreamReader streamReader = new InputStreamReader(System.in, StandardCharsets.UTF_8);
         BufferedReader in = new BufferedReader(streamReader);
 
-        RestaurantCatalog catalog;
-        JsonDistrictRepository districtRepository;
-        JsonCourierRepository courierRepository;
-        JsonCustomerRepository customerRepository;
-        JsonOrderRepository orderRepository;
-        FileAuditLogger auditLogger;
+        JsonFileStore store = new JsonFileStore();
+        JsonDistrictRepository districtRepository = new JsonDistrictRepository(
+                store, new DistrictJsonMapper(), Path.of(DEFAULT_DISTRICTS_FILE));
+        JsonRestaurantRepository restaurantRepository = new JsonRestaurantRepository(
+                store, new RestaurantJsonMapper(), Path.of(dataFile), Path.of(MENU_STATE_FILE));
+        JsonCourierRepository courierRepository = new JsonCourierRepository(
+                store, new CourierJsonMapper(), Path.of(DEFAULT_COURIERS_FILE), Path.of(COURIERS_STATE_FILE));
+        JsonCustomerRepository customerRepository = new JsonCustomerRepository(
+                store, new CustomerJsonMapper(), Path.of(CUSTOMERS_STATE_FILE));
+        JsonOrderRepository orderRepository = new JsonOrderRepository(
+                store, new OrderJsonMapper(), customerRepository, Path.of(ORDERS_STATE_FILE));
 
         try {
-            JsonRestaurantLoader loader = new JsonRestaurantLoader();
-            List<Restaurant> restaurants = loader.load(Path.of(dataFile));
-            catalog = new RestaurantCatalog(restaurants);
-
-            JsonFileStore store = new JsonFileStore();
-            districtRepository = new JsonDistrictRepository(
-                    store, new DistrictJsonMapper(), Path.of(DEFAULT_DISTRICTS_FILE));
-            courierRepository = new JsonCourierRepository(
-                    store, new CourierJsonMapper(),
-                    Path.of(DEFAULT_COURIERS_FILE), Path.of(DEFAULT_COURIERS_STATE_FILE));
-            customerRepository = new JsonCustomerRepository(
-                    store, new CustomerJsonMapper(), Path.of(DEFAULT_CUSTOMERS_STATE_FILE));
-            orderRepository = new JsonOrderRepository(
-                    store, new OrderJsonMapper(), customerRepository, Path.of(DEFAULT_ORDERS_STATE_FILE));
-
-            // Load in dependency order (BR-18): customers before orders.
+            // Load everything in dependency order before any controller exists (BR-18).
             districtRepository.load();
+            restaurantRepository.load();
             courierRepository.load();
             customerRepository.load();
             orderRepository.load();
-
-            auditLogger = new FileAuditLogger(Path.of(DEFAULT_AUDIT_FILE), clock);
-        } catch (DataLoadException | DataAccessException | IllegalArgumentException e) {
+        } catch (DataAccessException | IllegalArgumentException e) {
             System.err.println("Cannot start FoodFlow: " + e.getMessage());
             System.exit(1);
             return;
@@ -106,18 +102,28 @@ public final class App {
 
         out.println(BANNER);
 
-        CustomerRegistry customers = new CustomerRegistry();
         int maxPersisted = orderRepository.maxOrderNumber();
         int firstNumber = Math.max(OrderNumberGenerator.FIRST_NUMBER, maxPersisted + 1);
         OrderNumberGenerator orderNumbers = new OrderNumberGenerator(firstNumber);
-        boolean echo = isEchoEnabled();
 
-        ConsoleUI ui = new ConsoleUI(catalog, customers, orderNumbers,
-                orderRepository, courierRepository, districtRepository, auditLogger,
-                in, out, echo);
+        FileAuditLogger auditLogger = new FileAuditLogger(Path.of(DEFAULT_AUDIT_FILE), clock);
+        DeliveryFeeCalculator feeCalculator = new DeliveryFeeCalculator(districtRepository);
+        CourierDispatcher dispatcher = new CourierDispatcher(courierRepository, districtRepository, orderRepository);
+
+        CustomerController customerController = new CustomerController(
+                restaurantRepository, customerRepository, orderRepository,
+                districtRepository, feeCalculator, orderNumbers, auditLogger, clock);
+        OwnerController ownerController = new OwnerController(
+                restaurantRepository, orderRepository, dispatcher, auditLogger, clock);
+        CourierController courierController = new CourierController(
+                courierRepository, orderRepository, dispatcher, auditLogger);
+
+        boolean echo = isEchoEnabled();
+        ConsoleUI ui = new ConsoleUI(customerController, ownerController, courierController, in, out, echo);
         ui.run();
     }
 
+    /** Creates the system clock, or a clock shifted to {@code --time=YYYY-MM-DDTHH:mm}. */
     static Clock createClock(String[] args) {
         Clock baseClock = Clock.systemDefaultZone();
         if (args != null) {
@@ -129,7 +135,8 @@ public final class App {
                         Duration offset = Duration.between(LocalDateTime.now(baseClock), target);
                         return Clock.offset(baseClock, offset);
                     } catch (DateTimeParseException e) {
-                        throw new IllegalArgumentException("Invalid --time format (expected YYYY-MM-DDTHH:MM): " + raw, e);
+                        throw new IllegalArgumentException(
+                                "Invalid --time format (expected YYYY-MM-DDTHH:MM): " + raw, e);
                     }
                 }
             }

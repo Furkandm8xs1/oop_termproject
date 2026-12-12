@@ -6,16 +6,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 
-import foodflow.domain.Cart;
-import foodflow.domain.CartLine;
 import foodflow.domain.Customer;
-import foodflow.domain.MenuItem;
 import foodflow.domain.Order;
 import foodflow.domain.OrderLine;
-import foodflow.domain.Restaurant;
 import foodflow.domain.controllers.CartSummary;
 import foodflow.domain.controllers.RestaurantSummary;
+import foodflow.domain.model.CartLine;
 import foodflow.domain.model.Courier;
+import foodflow.domain.model.MenuItem;
+import foodflow.domain.model.Restaurant;
 
 /**
  * Turns domain objects into console text. It only formats, it calculates nothing
@@ -57,56 +56,20 @@ public final class ConsoleFormatter {
      * Menu for View Menu (F4): items grouped by category in menu order; items the owner marked
      * unavailable stay visible but are tagged so the customer knows they cannot be added (BR-17).
      */
-    public String menu(foodflow.domain.model.Restaurant restaurant) {
+    public String menu(Restaurant restaurant) {
         StringJoiner out = new StringJoiner(NL);
         out.add("  " + restaurant.name() + " (" + restaurant.cuisine() + ", " + restaurant.district()
                 + ")  minimum basket " + money(restaurant.minimumBasket()));
-        Map<String, List<foodflow.domain.model.MenuItem>> groups = restaurant.menuByCategory();
-        for (Map.Entry<String, List<foodflow.domain.model.MenuItem>> group : groups.entrySet()) {
+        Map<String, List<MenuItem>> groups = restaurant.menuByCategory();
+        for (Map.Entry<String, List<MenuItem>> group : groups.entrySet()) {
             out.add("  " + group.getKey());
-            for (foodflow.domain.model.MenuItem item : group.getValue()) {
+            for (MenuItem item : group.getValue()) {
                 String tag = "";
                 if (!item.isAvailable()) {
                     tag = "  (unavailable)";
                 }
                 String row = String.format(Locale.ROOT, "    %-8s %-24s %12s%s",
                         item.id(), item.name(), money(item.price()), tag);
-                out.add(row);
-            }
-        }
-        return out.toString();
-    }
-
-    /**
-     * Iteration 1 restaurant list (flat delivery fee per restaurant). Kept only while ConsoleUI still
-     * uses the Iteration 1 catalog; removed when ConsoleUI switches to CustomerController.
-     */
-    public String legacyRestaurantList(List<Restaurant> restaurants) {
-        if (restaurants.isEmpty()) {
-            return "  No restaurants match your search. Try another cuisine or district.";
-        }
-        StringJoiner out = new StringJoiner(NL);
-        for (Restaurant r : restaurants) {
-            String feeText = money(r.deliveryFee());
-            String row = String.format(Locale.ROOT, "  %-4s %-22s %-11s %-11s delivery %s",
-                    r.id(), r.name(), r.cuisine(), r.district(), feeText);
-            out.add(row);
-        }
-        return out.toString();
-    }
-
-    public String menu(Restaurant restaurant) {
-        StringJoiner out = new StringJoiner(NL);
-        String header = "  " + restaurant.name() + " (" + restaurant.cuisine() + ", " + restaurant.district() + ")";
-        out.add(header);
-
-        Map<String, List<MenuItem>> groups = restaurant.menuByCategory();
-        for (Map.Entry<String, List<MenuItem>> group : groups.entrySet()) {
-            out.add("  " + group.getKey());
-            for (MenuItem item : group.getValue()) {
-                String priceText = money(item.price());
-                String row = String.format(Locale.ROOT, "    %-8s %-24s %12s",
-                        item.id(), item.name(), priceText);
                 out.add(row);
             }
         }
@@ -123,8 +86,8 @@ public final class ConsoleFormatter {
         }
         StringJoiner out = new StringJoiner(NL);
         out.add("  Cart from " + cart.restaurantName());
-        for (foodflow.domain.model.CartLine line : cart.lines()) {
-            foodflow.domain.model.MenuItem item = line.item();
+        for (CartLine line : cart.lines()) {
+            MenuItem item = line.item();
             String row = String.format(Locale.ROOT, "    %-8s %2d x %-20s %12s",
                     item.id(), line.quantity(), item.name(), money(line.lineTotal()));
             out.add(row);
@@ -135,28 +98,7 @@ public final class ConsoleFormatter {
         return out.toString();
     }
 
-    public String cart(Cart cart) {
-        if (cart.isEmpty()) {
-            return "  Your cart is empty.";
-        }
-        StringJoiner out = new StringJoiner(NL);
-        Restaurant restaurant = cart.restaurant();
-        if (restaurant != null) {
-            out.add("  Cart from " + restaurant.name());
-        }
-        for (CartLine line : cart.lines()) {
-            MenuItem item = line.item();
-            String lineTotalText = money(line.lineTotal());
-            String row = String.format(Locale.ROOT, "    %-8s %2d x %-20s %12s",
-                    item.id(), line.quantity(), item.name(), lineTotalText);
-            out.add(row);
-        }
-        out.add(amountRow("Subtotal", cart.subtotal()));
-        out.add(amountRow("Delivery fee", cart.deliveryFee()));
-        out.add(amountRow("Total", cart.total()));
-        return out.toString();
-    }
-
+    /** Receipt of one order with its copied lines, fee and total (F7, BR-7). */
     public String receipt(Order order) {
         StringJoiner out = new StringJoiner(NL);
         Customer customer = order.customer();
@@ -189,37 +131,38 @@ public final class ConsoleFormatter {
         return out.toString();
     }
 
-    public String orderPlaced(Order order) {
-        String totalText = money(order.total());
-        String feeText = money(order.deliveryFee());
-        return "Order #" + order.number() + " placed: " + totalText
-                + " (incl. delivery " + feeText + "), cash on delivery.";
-    }
-
+    /** One row per order: number, restaurant, status, total and the courier when there is one. */
     public String orderHistory(List<Order> orders) {
         if (orders.isEmpty()) {
-            return "  You have not placed any orders in this session.";
+            return "  No orders yet.";
         }
         StringJoiner out = new StringJoiner(NL);
         for (Order order : orders) {
             String totalText = money(order.total());
-            String extra = order.assignedCourierId() != null ? " [courier: " + order.assignedCourierId() + "]" : "";
+            String courierText = "";
+            if (order.assignedCourierId() != null) {
+                courierText = " [courier: " + order.assignedCourierId() + "]";
+            }
             String row = String.format(Locale.ROOT, "  #%d  %-22s %-10s %12s%s",
-                    order.number(), order.restaurantName(), order.status(), totalText, extra);
+                    order.number(), order.restaurantName(), order.status(), totalText, courierText);
             out.add(row);
         }
         return out.toString();
     }
 
+    /** One row per courier: ID, name, district and AVAILABLE, BUSY or OFFLINE. */
     public String courierList(List<Courier> couriers) {
         if (couriers.isEmpty()) {
             return "  No couriers registered.";
         }
         StringJoiner out = new StringJoiner(NL);
         for (Courier c : couriers) {
-            String state = c.isAvailable()
-                    ? "AVAILABLE"
-                    : (c.activeOrderNumber() != null ? "BUSY (order #" + c.activeOrderNumber() + ")" : "OFFLINE");
+            String state = "OFFLINE";
+            if (c.isAvailable()) {
+                state = "AVAILABLE";
+            } else if (c.activeOrderNumber() != null) {
+                state = "BUSY (order #" + c.activeOrderNumber() + ")";
+            }
             out.add(String.format(Locale.ROOT, "  %-4s %-18s %-12s %s",
                     c.id(), c.name(), c.currentDistrict(), state));
         }
