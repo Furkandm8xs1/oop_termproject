@@ -147,10 +147,13 @@ public final class Order {
         this.status = OrderStatus.CANCELLED;
     }
 
-    /** Assigns a courier ID to an ACCEPTED order (BR-15). */
+    /** Assigns a courier ID to an ACCEPTED or READY order waiting for a courier (BR-15). */
     public void assignCourier(String courierId) {
-        if (status != OrderStatus.ACCEPTED) {
-            throw new IllegalStateException("Courier can only be assigned to an ACCEPTED order.");
+        if (status != OrderStatus.ACCEPTED && status != OrderStatus.READY) {
+            throw new IllegalStateException("Courier can only be assigned to an ACCEPTED or READY order.");
+        }
+        if (assignedCourierId != null) {
+            throw new IllegalStateException("Order #" + number + " is already assigned to courier " + assignedCourierId + ".");
         }
         this.assignedCourierId = Texts.requireText(courierId, "Courier ID");
     }
@@ -195,58 +198,72 @@ public final class Order {
                 && assignedCourierId.equalsIgnoreCase(courierId.trim());
     }
 
+    /** Returns the unique sequential order number (BR-6). */
     public int number() {
         return number;
     }
 
+    /** Returns the current lifecycle status of this order (BR-14). */
     public OrderStatus status() {
         return status;
     }
 
+    /** Returns the customer who placed this order. */
     public Customer customer() {
         return customer;
     }
 
+    /** Returns the snapshotted delivery address of this order. */
     public DeliveryAddress deliveryAddress() {
         return deliveryAddress;
     }
 
+    /** Returns the ID of the restaurant fulfilling this order. */
     public String restaurantId() {
         return restaurantId;
     }
 
+    /** Returns the snapshotted name of the restaurant. */
     public String restaurantName() {
         return restaurantName;
     }
 
+    /** Returns the district of the restaurant used for fee and dispatch calculations. */
     public String restaurantDistrict() {
         return restaurantDistrict;
     }
 
+    /** Returns the unmodifiable list of snapshotted order lines (BR-7). */
     public List<OrderLine> lines() {
         return lines;
     }
 
+    /** Returns the snapshotted item subtotal in TL. */
     public BigDecimal subtotal() {
         return subtotal;
     }
 
+    /** Returns the fixed distance-based delivery fee in TL (BR-12). */
     public BigDecimal deliveryFee() {
         return deliveryFee;
     }
 
+    /** Returns the total payable amount (subtotal + delivery fee) in TL (BR-5). */
     public BigDecimal total() {
         return total;
     }
 
+    /** Returns the owner's estimated preparation time in minutes, or {@code null} if not yet accepted. */
     public Integer prepMinutes() {
         return prepMinutes;
     }
 
+    /** Returns the rejection reason recorded by the owner, or {@code null} if not rejected. */
     public String rejectionReason() {
         return rejectionReason;
     }
 
+    /** Returns the assigned courier ID, or {@code null} if not yet assigned. */
     public String assignedCourierId() {
         return assignedCourierId;
     }

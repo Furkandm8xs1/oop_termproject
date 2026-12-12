@@ -95,6 +95,34 @@ class CourierDispatchAndRulesTest {
     }
 
     @Test
+    void dispatchesWaitingOrderEvenAfterOwnerMarksItReady_BR14_BR15() {
+        Courier c01 = new Courier("C01", "Ahmet Kaya", "1111", "Kadıköy");
+        c01.setAvailable(false);
+        couriers.save(c01);
+
+        Order waitingOrder = acceptedOrder(1001, "Kadıköy", "Kadıköy");
+        orders.save(waitingOrder);
+
+        // No courier free when accepted -> queued FIFO.
+        assertTrue(dispatcher.dispatch(waitingOrder).isEmpty());
+        assertEquals(List.of(1001), orders.waitingOrderNumbers());
+
+        // Owner marks the queued order READY before a courier comes online (BR-14).
+        waitingOrder.markReady();
+        orders.save(waitingOrder);
+
+        // Courier comes online -> READY waiting order is still assigned and can be picked up.
+        c01.setAvailable(true);
+        Optional<Order> assigned = dispatcher.dispatchNextWaitingTo(c01);
+
+        assertTrue(assigned.isPresent());
+        assertEquals(1001, assigned.get().number());
+        assertEquals("C01", waitingOrder.assignedCourierId());
+        assertEquals(1001, c01.activeOrderNumber());
+        assertTrue(orders.waitingOrderNumbers().isEmpty());
+    }
+
+    @Test
     void courierWithActiveJobCannotGoOfflineOrTakeSecondOrder_BR16() {
         Courier c01 = new Courier("C01", "Ahmet Kaya", "1111", "Kadıköy");
         c01.assignOrder(1001);

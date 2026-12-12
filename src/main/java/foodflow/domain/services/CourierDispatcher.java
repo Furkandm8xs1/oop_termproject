@@ -20,6 +20,7 @@ public final class CourierDispatcher {
     private final DistrictRepository districtRepository;
     private final OrderRepository orderRepository;
 
+    /** Creates the courier dispatcher with its domain repository collaborators (SOLID DIP). */
     public CourierDispatcher(CourierRepository courierRepository,
                              DistrictRepository districtRepository,
                              OrderRepository orderRepository) {
@@ -59,14 +60,14 @@ public final class CourierDispatcher {
             return Optional.empty();
         }
 
-        Order nextOrder = orderRepository.dequeueWaitingOrder();
-        if (nextOrder == null) {
-            return Optional.empty();
-        }
-
-        if (nextOrder.status() == OrderStatus.ACCEPTED && nextOrder.assignedCourierId() == null) {
-            assignPair(nextOrder, courier);
-            return Optional.of(nextOrder);
+        Order nextOrder;
+        while ((nextOrder = orderRepository.dequeueWaitingOrder()) != null) {
+            boolean waitingStatus = nextOrder.status() == OrderStatus.ACCEPTED
+                    || nextOrder.status() == OrderStatus.READY;
+            if (waitingStatus && nextOrder.assignedCourierId() == null) {
+                assignPair(nextOrder, courier);
+                return Optional.of(nextOrder);
+            }
         }
         return Optional.empty();
     }
