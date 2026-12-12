@@ -121,7 +121,7 @@ public final class Order {
 
     /** GRASP Information Expert (BR-13, BR-14): Cancels a PLACED order for the owning customer. */
     public void cancel(String customerEmail) {
-        if (customerEmail == null || !customer.email().equalsIgnoreCase(customerEmail.trim())) {
+        if (!belongsToCustomer(customerEmail)) {
             throw new IllegalArgumentException("You can only cancel your own orders.");
         }
         if (status != OrderStatus.PLACED) {
@@ -160,6 +160,19 @@ public final class Order {
         this.status = OrderStatus.DELIVERED;
     }
 
+    /** Returns {@code true} if this order belongs to the given restaurant ID (case-insensitive). */
+    public boolean belongsToRestaurant(String targetRestaurantId) {
+        return targetRestaurantId != null
+                && restaurantId.equalsIgnoreCase(targetRestaurantId.trim());
+    }
+
+    /** Returns {@code true} if this order belongs to the customer with the given e-mail (case-insensitive). */
+    public boolean belongsToCustomer(String customerEmail) {
+        return customerEmail != null
+                && customer.email().equalsIgnoreCase(customerEmail.trim());
+    }
+
+    /** Returns {@code true} if this order is currently assigned to the given courier ID (case-insensitive). */
     public boolean isAssignedToCourier(String courierId) {
         return assignedCourierId != null && courierId != null
                 && assignedCourierId.equalsIgnoreCase(courierId.trim());
