@@ -17,19 +17,24 @@ import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import foodflow.dal.CourierJsonMapper;
+import foodflow.dal.CustomerJsonMapper;
+import foodflow.dal.DistrictJsonMapper;
 import foodflow.dal.FileAuditLogger;
+import foodflow.dal.JsonCourierRepository;
+import foodflow.dal.JsonCustomerRepository;
+import foodflow.dal.JsonDistrictRepository;
 import foodflow.dal.JsonFileStore;
+import foodflow.dal.JsonOrderRepository;
 import foodflow.dal.JsonRestaurantRepository;
+import foodflow.dal.OrderJsonMapper;
 import foodflow.dal.RestaurantJsonMapper;
-import foodflow.domain.CustomerRegistry;
 import foodflow.domain.OrderNumberGenerator;
 import foodflow.domain.controllers.CourierController;
 import foodflow.domain.controllers.CustomerController;
+import foodflow.domain.controllers.OwnerController;
 import foodflow.domain.services.CourierDispatcher;
 import foodflow.domain.services.DeliveryFeeCalculator;
-import foodflow.infrastructure.JsonCourierRepository;
-import foodflow.infrastructure.JsonDistrictRepository;
-import foodflow.infrastructure.JsonOrderRepository;
 
 /**
  * Runs whole console sessions with the real JSON DAL on copies of the data files in a temporary
@@ -55,13 +60,13 @@ class ConsoleUITest {
                 "order",
                 "orders",
                 "cart",
-                "login courier C1",
+                "login courier C01",
                 "online",
                 "login owner R01 1120",
                 "orders",
                 "accept 1001 20",
                 "ready 1001",
-                "login courier C1",
+                "login courier C01",
                 "pickup 1001",
                 "deliver 1001",
                 "logout",
@@ -69,7 +74,7 @@ class ConsoleUITest {
 
         assertTrue(output.contains("Error: Unknown command 'unknowncmd'"));
         assertTrue(output.contains("Error: Please log in as a customer first"));
-        assertTrue(output.contains("Error: Wrong restaurant id or PIN."));
+        assertTrue(output.contains("Error: Invalid PIN for restaurant R01"));
         assertTrue(output.contains("Registered Ali Yılmaz <ali@example.com>. You are logged in."));
         assertTrue(output.contains("customer ali@example.com > "));
         assertTrue(output.contains("Kebapçı Mehmet"));
@@ -79,7 +84,7 @@ class ConsoleUITest {
         assertTrue(output.contains("Your cart is empty."));
         assertTrue(output.contains("You are online."));
         assertTrue(output.contains("Logged in as owner of Kebapçı Mehmet."));
-        assertTrue(output.contains("Order #1001 accepted (ready in 20 min). Courier C1"));
+        assertTrue(output.contains("Order #1001 accepted (ready in 20 min). Courier C01"));
         assertTrue(output.contains("Order #1001 is READY."));
         assertTrue(output.contains("Order #1001 picked up."));
         assertTrue(output.contains("Order #1001 delivered."));
@@ -110,17 +115,29 @@ class ConsoleUITest {
         ZoneId istanbul = ZoneId.of("Europe/Istanbul");
         Clock clock = Clock.fixed(LocalDateTime.of(2026, 11, 20, 21, 30).atZone(istanbul).toInstant(), istanbul);
 
-        JsonRestaurantRepository restaurants = new JsonRestaurantRepository(new JsonFileStore(),
+        JsonFileStore store = new JsonFileStore();
+        JsonRestaurantRepository restaurants = new JsonRestaurantRepository(store,
                 new RestaurantJsonMapper(), restaurantsFile, tempDir.resolve("state/menus.json"));
+        JsonDistrictRepository districts = new JsonDistrictRepository(store, new DistrictJsonMapper(), districtsFile);
+        JsonCourierRepository couriers = new JsonCourierRepository(store, new CourierJsonMapper(),
+                couriersFile, tempDir.resolve("state/couriers.json"));
+        JsonCustomerRepository customers = new JsonCustomerRepository(store, new CustomerJsonMapper(),
+                tempDir.resolve("state/customers.json"));
+        JsonOrderRepository orders = new JsonOrderRepository(store, new OrderJsonMapper(),
+                customers, tempDir.resolve("state/orders.json"));
+
+        districts.load();
         restaurants.load();
-        JsonDistrictRepository districts = new JsonDistrictRepository(districtsFile);
-        JsonCourierRepository couriers = new JsonCourierRepository(couriersFile);
-        JsonOrderRepository orders = new JsonOrderRepository(tempDir.resolve("orders.json"));
+        couriers.load();
+        customers.load();
+        orders.load();
+
         FileAuditLogger logger = new FileAuditLogger(tempDir.resolve("foodflow.log"), clock);
 
         CourierDispatcher dispatcher = new CourierDispatcher(couriers, districts, orders);
         CourierController courierController = new CourierController(couriers, orders, dispatcher, logger);
-        CustomerController customerController = new CustomerController(restaurants, new CustomerRegistry(),
+        OwnerController ownerController = new OwnerController(restaurants, orders, dispatcher, logger, clock);
+        CustomerController customerController = new CustomerController(restaurants, customers,
                 orders, districts, new DeliveryFeeCalculator(districts), new OrderNumberGenerator(), logger, clock);
 
         String script = String.join("\n", lines);
@@ -128,8 +145,7 @@ class ConsoleUITest {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(buffer, true, StandardCharsets.UTF_8);
 
-        ConsoleUI ui = new ConsoleUI(customerController, courierController, restaurants, orders, dispatcher,
-                logger, in, out, true);
+        ConsoleUI ui = new ConsoleUI(customerController, ownerController, courierController, in, out, true);
         ui.run();
         return buffer.toString(StandardCharsets.UTF_8);
     }

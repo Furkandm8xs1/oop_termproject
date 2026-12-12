@@ -122,6 +122,19 @@ public final class JsonFieldReader {
         }
     }
 
+    /** Reads a required double field (used for road distances in districts.json). */
+    static double requireDouble(JsonObject json, String field) {
+        JsonPrimitive primitive = getRequiredPrimitive(json, field);
+        if (!primitive.isNumber()) {
+            throw new DataAccessException("Field '" + field + "' must be a number.");
+        }
+        double value = primitive.getAsDouble();
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw new DataAccessException("Field '" + field + "' must be a finite number.");
+        }
+        return value;
+    }
+
     /** Normalizes IDs and names for case- and Turkish-character-insensitive lookup in DAL repositories. */
     static String normalizeKey(String text) {
         if (text == null) {

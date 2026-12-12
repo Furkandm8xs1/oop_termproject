@@ -18,6 +18,7 @@ import foodflow.domain.model.District;
 import foodflow.domain.model.MenuItem;
 import foodflow.domain.model.Restaurant;
 import foodflow.domain.repositories.AuditLogger;
+import foodflow.domain.repositories.CustomerRepository;
 import foodflow.domain.repositories.DistrictRepository;
 import foodflow.domain.repositories.OrderRepository;
 import foodflow.domain.repositories.RestaurantRepository;
@@ -38,6 +39,7 @@ public final class CustomerController {
 
     // SOLID DIP: depends on domain-owned interfaces; the JSON DAL is injected by App.
     private final RestaurantRepository restaurants;
+    private final CustomerRepository customerRepository;
     private final CustomerRegistry customers;
     private final OrderRepository orders;
     private final DistrictRepository districts;
@@ -51,16 +53,33 @@ public final class CustomerController {
     private Cart cart = new Cart();
 
     /**
-     * Creates the controller with its collaborators (constructor injection, Week 8).
-     *
-     * @param restaurants   restaurant repository (DAL)
-     * @param customers     registered customers
-     * @param orders        order repository (DAL)
-     * @param districts     district repository, used to check delivery districts (BR-4)
-     * @param feeCalculator delivery fee calculator (BR-12)
-     * @param orderNumbers  gives the next order number
-     * @param logger        audit logger for operations and refusals (F18)
-     * @param clock         application clock, shifted by {@code --time}
+     * Creates the controller with a persistent {@link CustomerRepository} (SOLID DIP, BR-18).
+     */
+    public CustomerController(RestaurantRepository restaurants,
+                              CustomerRepository customerRepository,
+                              OrderRepository orders,
+                              DistrictRepository districts,
+                              DeliveryFeeCalculator feeCalculator,
+                              OrderNumberGenerator orderNumbers,
+                              AuditLogger logger,
+                              Clock clock) {
+        if (restaurants == null || customerRepository == null || orders == null || districts == null
+                || feeCalculator == null || orderNumbers == null || logger == null || clock == null) {
+            throw new IllegalArgumentException("CustomerController needs all of its collaborators.");
+        }
+        this.restaurants = restaurants;
+        this.customerRepository = customerRepository;
+        this.customers = null;
+        this.orders = orders;
+        this.districts = districts;
+        this.feeCalculator = feeCalculator;
+        this.orderNumbers = orderNumbers;
+        this.logger = logger;
+        this.clock = clock;
+    }
+
+    /**
+     * Convenience constructor accepting an in-memory {@link CustomerRegistry} for unit tests.
      */
     public CustomerController(RestaurantRepository restaurants,
                               CustomerRegistry customers,
@@ -75,6 +94,7 @@ public final class CustomerController {
             throw new IllegalArgumentException("CustomerController needs all of its collaborators.");
         }
         this.restaurants = restaurants;
+        this.customerRepository = null;
         this.customers = customers;
         this.orders = orders;
         this.districts = districts;
@@ -103,7 +123,15 @@ public final class CustomerController {
         Customer customer;
         try {
             DeliveryAddress address = new DeliveryAddress(district.name(), street);
-            customer = customers.register(name, email, address);
+            if (customerRepository != null) {
+                customer = new Customer(name, email, address);
+                if (customerRepository.existsByEmail(customer.email())) {
+                    throw new IllegalStateException("A customer with e-mail " + customer.email() + " already exists.");
+                }
+                customerRepository.save(customer);
+            } else {
+                customer = customers.register(name, email, address);
+            }
         } catch (RuntimeException e) {
             logger.logRefusal(actorLabel(), "registerCustomer", e.getMessage());
             throw e;
@@ -121,7 +149,14 @@ public final class CustomerController {
     public Customer loginCustomer(String email) {
         Customer customer;
         try {
-            customer = customers.login(email);
+            if (customerRepository != null) {
+                customer = customerRepository.findByEmail(email);
+                if (customer == null) {
+                    throw new IllegalArgumentException("No customer with e-mail '" + email + "'. Register first.");
+                }
+            } else {
+                customer = customers.login(email);
+            }
         } catch (RuntimeException e) {
             logger.logRefusal(actorLabel(), "loginCustomer", e.getMessage());
             throw e;

@@ -79,7 +79,7 @@ class CustomerControllerBrowseTest {
 
     @Test
     void constructorRejectsMissingCollaborators() {
-        assertThrows(IllegalArgumentException.class, () -> new CustomerController(null, null, null, null,
+        assertThrows(IllegalArgumentException.class, () -> new CustomerController(null, (CustomerRegistry) null, null, null,
                 null, null, null, null));
     }
 }

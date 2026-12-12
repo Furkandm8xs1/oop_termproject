@@ -3,6 +3,8 @@ package foodflow.ui;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,8 +13,10 @@ import foodflow.domain.Order;
 import foodflow.domain.controllers.CartSummary;
 import foodflow.domain.controllers.CourierController;
 import foodflow.domain.controllers.CustomerController;
+import foodflow.domain.controllers.OwnerController;
 import foodflow.domain.controllers.RestaurantSummary;
 import foodflow.domain.model.Courier;
+import foodflow.domain.model.MenuItem;
 import foodflow.domain.model.Restaurant;
 import foodflow.domain.repositories.AuditLogger;
 import foodflow.domain.repositories.OrderRepository;
@@ -31,12 +35,8 @@ import foodflow.domain.services.CourierDispatcher;
 public final class ConsoleUI {
 
     private final CustomerController customerController;
+    private final OwnerController ownerController;
     private final CourierController courierController;
-    // Owner operations: used directly until OwnerController exists (owned by the Order/Owner lead).
-    private final RestaurantRepository restaurants;
-    private final OrderRepository orders;
-    private final CourierDispatcher dispatcher;
-    private final AuditLogger logger;
 
     private final BufferedReader in;
     private final PrintStream out;
@@ -48,9 +48,24 @@ public final class ConsoleUI {
     private String activeId;
 
     /**
-     * Creates the console with the controllers and repositories it needs (constructor injection).
-     * App creates every object; the UI never creates a repository itself (SOLID DIP).
+     * Creates the console with its three GRASP Controllers (SOLID DIP &amp; SRP).
+     * The UI never accesses repositories or the DAL directly.
      */
+    public ConsoleUI(CustomerController customerController,
+                     OwnerController ownerController,
+                     CourierController courierController,
+                     BufferedReader in,
+                     PrintStream out,
+                     boolean echo) {
+        this.customerController = customerController;
+        this.ownerController = ownerController;
+        this.courierController = courierController;
+        this.in = in;
+        this.out = out;
+        this.echo = echo;
+    }
+
+    /** Convenience constructor wiring an {@link OwnerController} from repositories. */
     public ConsoleUI(CustomerController customerController,
                      CourierController courierController,
                      RestaurantRepository restaurants,
@@ -60,15 +75,10 @@ public final class ConsoleUI {
                      BufferedReader in,
                      PrintStream out,
                      boolean echo) {
-        this.customerController = customerController;
-        this.courierController = courierController;
-        this.restaurants = restaurants;
-        this.orders = orders;
-        this.dispatcher = dispatcher;
-        this.logger = logger;
-        this.in = in;
-        this.out = out;
-        this.echo = echo;
+        this(customerController,
+                new OwnerController(restaurants, orders, dispatcher, logger, Clock.systemDefaultZone()),
+                courierController,
+                in, out, echo);
     }
 
     /** Reads and runs commands until {@code exit} or the end of the input. */
@@ -185,7 +195,9 @@ public final class ConsoleUI {
     }
 
     private static boolean isOwnerCommand(String name) {
-        return name.equals("accept") || name.equals("reject") || name.equals("ready");
+        return name.equals("accept") || name.equals("reject") || name.equals("ready")
+                || name.equals("additem") || name.equals("price")
+                || name.equals("available") || name.equals("unavailable");
     }
 
     private static boolean isCourierCommand(String name) {
@@ -233,15 +245,12 @@ public final class ConsoleUI {
         } else if (role.equalsIgnoreCase("owner")) {
             String restaurantId = command.argument(1, "restaurant id");
             String pin = command.argument(2, "PIN");
-            Restaurant restaurant = restaurants.findById(restaurantId);
-            if (restaurant == null || !restaurant.verifyOwnerPin(pin)) {
-                logger.logRefusal("owner:" + restaurantId, "loginOwner", "Wrong restaurant id or PIN.");
-                throw new IllegalArgumentException("Wrong restaurant id or PIN.");
-            }
+            Restaurant restaurant = ownerController.loginOwner(restaurantId, pin);
             endCurrentSession();
+            // Re-establish owner session after clearing any previous role.
+            ownerController.loginOwner(restaurantId, pin);
             activeRole = ActiveRole.OWNER;
             activeId = restaurant.id();
-            logger.logOperation("owner:" + activeId, "loginOwner", restaurant.name());
             out.println("Logged in as owner of " + restaurant.name() + ".");
         } else if (role.equalsIgnoreCase("courier")) {
             String courierId = command.argument(1, "courier id");
@@ -249,7 +258,6 @@ public final class ConsoleUI {
             endCurrentSession();
             activeRole = ActiveRole.COURIER;
             activeId = courier.id();
-            logger.logOperation("courier:" + activeId, "loginCourier", courier.name());
             out.println("Logged in as courier " + courier.name() + ".");
         } else {
             throw new InvalidInputException("Use: login customer EMAIL | login owner RESTAURANT_ID PIN | login courier COURIER_ID");
@@ -269,6 +277,8 @@ public final class ConsoleUI {
     private void endCurrentSession() {
         if (activeRole == ActiveRole.CUSTOMER) {
             customerController.logout();
+        } else if (activeRole == ActiveRole.OWNER) {
+            ownerController.logout();
         }
         activeRole = ActiveRole.NONE;
         activeId = null;
@@ -280,7 +290,7 @@ public final class ConsoleUI {
             List<Order> myOrders = customerController.listMyOrders();
             out.println(formatter.orderHistory(myOrders));
         } else if (activeRole == ActiveRole.OWNER) {
-            List<Order> restaurantOrders = orders.findByRestaurantId(activeId);
+            List<Order> restaurantOrders = ownerController.listRestaurantOrders();
             out.println(formatter.orderHistory(restaurantOrders));
         } else {
             throw new IllegalStateException("Please log in as a customer or a restaurant owner first.");
@@ -342,6 +352,18 @@ public final class ConsoleUI {
             case "ready":
                 handleReady(command);
                 return true;
+            case "additem":
+                handleAddMenuItem(command);
+                return true;
+            case "price":
+                handleChangePrice(command);
+                return true;
+            case "available":
+                handleAvailability(command, true);
+                return true;
+            case "unavailable":
+                handleAvailability(command, false);
+                return true;
             default:
                 return false;
         }
@@ -350,18 +372,9 @@ public final class ConsoleUI {
     private void handleAccept(Command command) {
         int orderNumber = command.intArgument(0, "order number");
         int prepMinutes = command.intArgument(1, "prep minutes");
-        Order order = requireOwnOrder(orderNumber);
-        try {
-            order.accept(prepMinutes);
-        } catch (RuntimeException e) {
-            logger.logRefusal("owner:" + activeId, "acceptOrder", e.getMessage());
-            throw e;
-        }
-        orders.save(order);
-        logger.logOperation("owner:" + activeId, "acceptOrder", "Order #" + orderNumber + " (" + prepMinutes + " min)");
-        Optional<Courier> assigned = dispatcher.dispatch(order);
-        if (assigned.isPresent()) {
-            Courier courier = assigned.get();
+        Order order = ownerController.acceptOrder(orderNumber, prepMinutes);
+        if (order.assignedCourierId() != null) {
+            Courier courier = courierController.getCourier(order.assignedCourierId());
             out.println("Order #" + orderNumber + " accepted (ready in " + prepMinutes + " min). Courier "
                     + courier.id() + " " + courier.name() + " assigned.");
         } else {
@@ -374,41 +387,46 @@ public final class ConsoleUI {
         command.allowOnlyOptions("reason");
         int orderNumber = command.intArgument(0, "order number");
         String reason = command.requiredOption("reason");
-        Order order = requireOwnOrder(orderNumber);
-        try {
-            order.reject(reason);
-        } catch (RuntimeException e) {
-            logger.logRefusal("owner:" + activeId, "rejectOrder", e.getMessage());
-            throw e;
-        }
-        orders.save(order);
-        logger.logOperation("owner:" + activeId, "rejectOrder", "Order #" + orderNumber + ": " + reason);
+        ownerController.rejectOrder(orderNumber, reason);
         out.println("Order #" + orderNumber + " rejected: " + reason);
     }
 
     private void handleReady(Command command) {
         int orderNumber = command.intArgument(0, "order number");
-        Order order = requireOwnOrder(orderNumber);
-        try {
-            order.markReady();
-        } catch (RuntimeException e) {
-            logger.logRefusal("owner:" + activeId, "markReady", e.getMessage());
-            throw e;
-        }
-        orders.save(order);
-        logger.logOperation("owner:" + activeId, "markReady", "Order #" + orderNumber);
+        ownerController.markOrderReady(orderNumber);
         out.println("Order #" + orderNumber + " is READY.");
     }
 
-    /** An owner may only handle orders of their own restaurant. */
-    private Order requireOwnOrder(int orderNumber) {
-        Order order = orders.findByNumber(orderNumber);
-        if (order == null || !order.restaurantId().equalsIgnoreCase(activeId)) {
-            String reason = "Order #" + orderNumber + " is not an order of your restaurant.";
-            logger.logRefusal("owner:" + activeId, "findOrder", reason);
-            throw new IllegalArgumentException(reason);
+    private void handleAddMenuItem(Command command) {
+        command.allowOnlyOptions("name", "category", "price");
+        String itemName = command.requiredOption("name");
+        String category = command.requiredOption("category");
+        BigDecimal price = parsePrice(command.requiredOption("price"));
+        MenuItem created = ownerController.addMenuItem(itemName, category, price);
+        out.println("Added menu item " + created.id() + " " + created.name()
+                + " (" + formatter.money(created.price()) + ").");
+    }
+
+    private void handleChangePrice(Command command) {
+        String itemId = command.argument(0, "menu item id");
+        BigDecimal newPrice = parsePrice(command.argument(1, "new price"));
+        ownerController.changeItemPrice(itemId, newPrice);
+        out.println("Updated price of " + itemId + " to " + formatter.money(newPrice) + ".");
+    }
+
+    private void handleAvailability(Command command, boolean available) {
+        String itemId = command.argument(0, "menu item id");
+        ownerController.setItemAvailability(itemId, available);
+        String label = available ? "available" : "unavailable";
+        out.println("Marked " + itemId + " as " + label + ".");
+    }
+
+    private static BigDecimal parsePrice(String text) {
+        try {
+            return new BigDecimal(text.trim());
+        } catch (NumberFormatException e) {
+            throw new InvalidInputException("'" + text + "' is not a valid price.");
         }
-        return order;
     }
 
     // ---------------------------------------------------------------- courier
@@ -460,6 +478,7 @@ public final class ConsoleUI {
         out.println("  order | orders | cancel ORDER_NUMBER");
         out.println("Restaurant owner:");
         out.println("  orders | accept ORDER_NUMBER PREP_MINUTES | reject ORDER_NUMBER --reason TEXT | ready ORDER_NUMBER");
+        out.println("  additem --name NAME --category CAT --price PRICE | price ITEM_ID PRICE | available ITEM_ID | unavailable ITEM_ID");
         out.println("Courier:");
         out.println("  online | offline | job | pickup ORDER_NUMBER | deliver ORDER_NUMBER");
     }
