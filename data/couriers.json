@@ -1,28 +1,10 @@
 {
   "couriers": [
-    {
-      "id": "C1",
-      "name": "Ahmet Yılmaz",
-      "email": "ahmet@foodflow.com",
-      "currentDistrict": "Kadıköy",
-      "available": false,
-      "activeOrderNumber": null
-    },
-    {
-      "id": "C2",
-      "name": "Ayşe Demir",
-      "email": "ayse@foodflow.com",
-      "currentDistrict": "Beşiktaş",
-      "available": false,
-      "activeOrderNumber": 1004
-    },
-    {
-      "id": "C3",
-      "name": "Mehmet Kaya",
-      "email": "mehmet@foodflow.com",
-      "currentDistrict": "Üsküdar",
-      "available": false,
-      "activeOrderNumber": null
-    }
+    { "id": "C01", "name": "Ahmet Kaya", "district": "Kadıköy", "pin": "1111" },
+    { "id": "C02", "name": "Zeynep Demir", "district": "Beşiktaş", "pin": "2222" },
+    { "id": "C03", "name": "Mehmet Yılmaz", "district": "Şişli", "pin": "3333" },
+    { "id": "C04", "name": "Ayşe Çelik", "district": "Üsküdar", "pin": "4444" },
+    { "id": "C05", "name": "Can Arslan", "district": "Ataşehir", "pin": "5555" },
+    { "id": "C06", "name": "Elif Şahin", "district": "Kadıköy", "pin": "6666" }
   ]
 }
