@@ -80,7 +80,7 @@ else root present
             Repo -> Mapper : fromJson(json : JsonObject, customer : Customer) : Order
             activate Mapper
             Mapper -> Mapper : lineFromJson(json : JsonObject) : OrderLine
-            Mapper -> Restored ** : <<create>> Order.restore(number : int, status : OrderStatus, customer : Customer, ..., assignedCourierId : String)
+            Mapper -> Restored ** : <<create>> Order.reconstitute(number : int, status : OrderStatus, customer : Customer, ..., assignedCourierId : String)
             note right of Mapper
               Field by field with JsonFieldReader;
               missing or wrong field ->

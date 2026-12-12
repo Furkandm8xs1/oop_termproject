@@ -46,7 +46,7 @@ else restaurant found
         Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
         Ctrl --> UI : throw IllegalArgumentException("Invalid PIN for restaurant " + restaurantId)
     else pinMatches
-        Ctrl -> Ctrl : setActiveRestaurantId(restaurantId : String) : void
+        Ctrl -> Ctrl : activeRestaurantId = restaurant.id()
         Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
         Ctrl --> UI : restaurant
     end

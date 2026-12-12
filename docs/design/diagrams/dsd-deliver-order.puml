@@ -7,8 +7,8 @@ title Design Sequence Diagram — Deliver Order: pickUpOrder & deliverOrder (D5)
 
 participant "ui : ConsoleUI" as UI
 participant "ctrl : CourierController" as Ctrl
-participant "orderRepo : OrderRepository" as OrderRepo
 participant "courierRepo : CourierRepository" as CourierRepo
+participant "orderRepo : OrderRepository" as OrderRepo
 participant "order : Order" as Ord
 participant "courier : Courier" as Cour
 participant "dispatcher : CourierDispatcher" as Disp
@@ -18,54 +18,53 @@ participant "logger : AuditLogger" as Log
 note over Ctrl
   **GRASP Controller:**
   Receives courier system events (pickUpOrder, deliverOrder)
-  from ConsoleUI, verifies active courier session, and
-  coordinates Order, Courier, Dispatcher, and Repositories.
+  from ConsoleUI (passing activeId) and coordinates
+  Order, Courier, CourierDispatcher, and Repositories.
 end note
 
 == Part A: Pick Up Ready Order (READY -> PICKED_UP) ==
 
-UI -> Ctrl : pickUpOrder(orderNumber : int) : Order
+UI -> Ctrl : pickUpOrder(courierId : String, orderNumber : int) : Order
 activate Ctrl
 
-alt activeCourierId == null
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier
+deactivate CourierRepo
+
+Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+activate OrderRepo
+OrderRepo --> Ctrl : order
+deactivate OrderRepo
+
+alt courier == null or order == null
     Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
-else authenticated courier
-    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
-    activate OrderRepo
-    OrderRepo --> Ctrl : order
-    deactivate OrderRepo
+    Ctrl --> UI : throw IllegalArgumentException("Courier or Order not found")
+else courier and order found
+    Ctrl -> Ord : pickUp(courierId : String) : void
+    activate Ord
+    note right of Ord
+      **GRASP Information Expert:**
+      Order verifies isAssignedToCourier(courierId) (BR-16)
+      and enforces BR-14 (only READY -> PICKED_UP).
+    end note
 
-    alt order == null or !order.isAssignedToCourier(activeCourierId)
+    alt !isAssignedToCourier(courierId) or status != READY
+        Ord --> Ctrl : throw IllegalArgumentException / IllegalStateException
+        deactivate Ord
         Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-        Ctrl --> UI : throw IllegalArgumentException("Order not assigned to courier " + activeCourierId)
-    else order assigned to active courier
-        Ctrl -> Ord : pickUp(courierId : String) : void
-        activate Ord
-        note right of Ord
-          **GRASP Information Expert:**
-          Order enforces BR-14 state transition
-          (only READY -> PICKED_UP) and verifies
-          courier ownership.
-        end note
+        Ctrl --> UI : propagate exception (caught by UI, BR-9)
+    else assigned courier and status == READY
+        Ord --> Ctrl : void (status = PICKED_UP)
+        deactivate Ord
 
-        alt status != READY
-            Ord --> Ctrl : throw IllegalStateException("Order must be READY before pickup")
-            deactivate Ord
-            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-            Ctrl --> UI : propagate exception (caught by UI, BR-9)
-        else status == READY
-            Ord --> Ctrl : void (status = PICKED_UP)
-            deactivate Ord
+        Ctrl -> OrderRepo : save(order : Order) : void
+        activate OrderRepo
+        OrderRepo --> Ctrl : void (persisted, BR-18)
+        deactivate OrderRepo
 
-            Ctrl -> OrderRepo : save(order : Order) : void
-            activate OrderRepo
-            OrderRepo --> Ctrl : void (persisted, BR-18)
-            deactivate OrderRepo
-
-            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-            Ctrl --> UI : order
-        end
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl --> UI : order
     end
 end
 
@@ -73,84 +72,81 @@ deactivate Ctrl
 
 == Part B: Complete Delivery (PICKED_UP -> DELIVERED & FIFO Dispatch) ==
 
-UI -> Ctrl : deliverOrder(orderNumber : int) : Order
+UI -> Ctrl : deliverOrder(courierId : String, orderNumber : int) : Order
 activate Ctrl
 
-alt activeCourierId == null
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier
+deactivate CourierRepo
+
+Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
+activate OrderRepo
+OrderRepo --> Ctrl : order
+deactivate OrderRepo
+
+alt courier == null or order == null
     Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
-else authenticated courier
-    Ctrl -> OrderRepo : findByNumber(orderNumber : int) : Order
-    activate OrderRepo
-    OrderRepo --> Ctrl : order
-    deactivate OrderRepo
+    Ctrl --> UI : throw IllegalArgumentException("Courier or Order not found")
+else courier and order found
+    Ctrl -> Ord : deliver(courierId : String) : void
+    activate Ord
+    note right of Ord
+      **GRASP Information Expert (BR-14, BR-16):**
+      Verifies assigned courier and transitions
+      PICKED_UP -> DELIVERED.
+    end note
 
-    Ctrl -> CourierRepo : findById(activeCourierId : String) : Courier
-    activate CourierRepo
-    CourierRepo --> Ctrl : courier
-    deactivate CourierRepo
-
-    alt order == null or !order.isAssignedToCourier(activeCourierId)
+    alt !isAssignedToCourier(courierId) or status != PICKED_UP
+        Ord --> Ctrl : throw IllegalArgumentException / IllegalStateException
+        deactivate Ord
         Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-        Ctrl --> UI : throw IllegalArgumentException("Order not assigned to courier " + activeCourierId)
-    else order assigned to active courier
-        Ctrl -> Ord : deliver(courierId : String) : void
-        activate Ord
-        note right of Ord
-          **GRASP Information Expert (BR-14):**
-          Transitions PICKED_UP -> DELIVERED.
+        Ctrl --> UI : propagate exception (caught by UI, BR-9)
+    else assigned courier and status == PICKED_UP
+        Ord --> Ctrl : void (status = DELIVERED)
+        deactivate Ord
+
+        Ctrl -> Cour : completeDelivery(destinationDistrict : String) : void
+        activate Cour
+        note right of Cour
+          **GRASP Information Expert (BR-15, BR-16):**
+          Clears activeOrderNumber, marks available = true,
+          and updates currentDistrict to order.deliveryAddress().district().
+        end note
+        Cour --> Ctrl : void
+        deactivate Cour
+
+        Ctrl -> OrderRepo : save(order : Order) : void
+        Ctrl -> CourierRepo : save(courier : Courier) : void
+        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+
+        Ctrl -> Disp : dispatchNextWaitingTo(courier : Courier) : Optional<Order>
+        activate Disp
+        note right of Disp
+          **GRASP Pure Fabrication (BR-15, BR-16):**
+          Checks FIFO waiting queue for oldest
+          unassigned ACCEPTED/READY order and assigns it
+          to the newly freed online courier.
         end note
 
-        alt status != PICKED_UP
-            Ord --> Ctrl : throw IllegalStateException("Order must be PICKED_UP before delivery")
-            deactivate Ord
-            Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-            Ctrl --> UI : propagate exception (caught by UI, BR-9)
-        else status == PICKED_UP
-            Ord --> Ctrl : void (status = DELIVERED)
-            deactivate Ord
+        Disp -> OrderRepo : dequeueWaitingOrder() : Order
+        activate OrderRepo
+        OrderRepo --> Disp : nextOrder (or null if queue empty)
+        deactivate OrderRepo
 
-            Ctrl -> Cour : completeDelivery(orderNumber : int, deliveryDistrict : String) : void
-            activate Cour
-            note right of Cour
-              **GRASP Information Expert (BR-15, BR-16):**
-              Clears activeOrderNumber (courier is free again)
-              and moves currentDistrict to order.deliveryAddress().district().
-            end note
-            Cour --> Ctrl : void
-            deactivate Cour
-
-            Ctrl -> OrderRepo : save(order : Order) : void
-            Ctrl -> CourierRepo : save(courier : Courier) : void
-
-            Ctrl -> Disp : dispatchNextWaitingOrder(freeCourier : Courier) : Order
-            activate Disp
-            note right of Disp
-              **GRASP Pure Fabrication (BR-15, BR-16):**
-              Checks FIFO waiting queue for oldest
-              unassigned ACCEPTED order and assigns it
-              to the newly freed online courier.
-            end note
-
-            Disp -> OrderRepo : dequeueWaitingOrder() : Order
-            activate OrderRepo
-            OrderRepo --> Disp : nextOrder (or null if queue empty)
-            deactivate OrderRepo
-
-            alt nextOrder != null
-                Disp -> Cour : assignOrder(orderNumber : int) : void
-                Disp -> NextOrd : assignCourier(courierId : String) : void
-                Disp -> CourierRepo : save(courier : Courier) : void
-                Disp -> OrderRepo : save(nextOrder : Order) : void
-                Disp --> Ctrl : nextOrder
-            else waiting queue empty
-                Disp --> Ctrl : null
-            end
-            deactivate Disp
-
-            Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-            Ctrl --> UI : order
+        alt nextOrder != null
+            Disp -> NextOrd : assignCourier(courierId : String) : void
+            Disp -> Cour : assignOrder(orderNumber : int) : void
+            Disp -> OrderRepo : save(nextOrder : Order) : void
+            Disp -> CourierRepo : save(courier : Courier) : void
+            Disp --> Ctrl : Optional.of(nextOrder)
+            Ctrl -> Log : logOperation("system", "AUTO_DISPATCH", detail : String) : void
+        else waiting queue empty
+            Disp --> Ctrl : Optional.empty()
         end
+        deactivate Disp
+
+        Ctrl --> UI : order
     end
 end
 

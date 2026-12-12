@@ -29,7 +29,7 @@ else customer logged in
     Ctrl -> Ctrl : currentDeliveryFee() : BigDecimal
     activate Ctrl
     opt cart not empty
-        Ctrl -> Fee : calculateFee(restaurantDistrict : String, deliveryDistrict : String) : BigDecimal
+        Ctrl -> Fee : calculate(restaurantDistrict : String, customerDistrict : String, subtotal : BigDecimal) : BigDecimal
         activate Fee
         Fee --> Ctrl : deliveryFee
         deactivate Fee
@@ -88,7 +88,7 @@ else customer logged in
             LineCls --> OrderCls : orderLine
             deactivate LineCls
         end
-        OrderCls -> Ord ** : <<create>> Order(number : int, status : OrderStatus, customer : Customer,\nrestaurantId : String, restaurantName : String, restaurantDistrict : String,\nlines : List<OrderLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal,\nplacedAt : LocalDateTime, preparationMinutes : Integer, rejectionReason : String, assignedCourierId : String)
+        OrderCls -> Ord ** : <<create>> Order(number : int, customer : Customer,\nrestaurantId : String, restaurantName : String, restaurantDistrict : String,\nlines : List<OrderLine>, subtotal : BigDecimal, deliveryFee : BigDecimal, total : BigDecimal)
         OrderCls -> Cart : clear() : void
         OrderCls --> Ctrl : order
         deactivate OrderCls

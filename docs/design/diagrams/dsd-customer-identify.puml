@@ -24,16 +24,16 @@ end note
 UI -> Ctrl : registerCustomer(name : String, email : String, district : String, street : String) : Customer
 activate Ctrl
 
-Ctrl -> DistRepo : isKnownDistrict(name : String) : boolean
+Ctrl -> DistRepo : findByName(districtName : String) : District
 activate DistRepo
-DistRepo --> Ctrl : known
+DistRepo --> Ctrl : district (null if unknown)
 deactivate DistRepo
 
-alt !known [BR-4]
+alt district == null [BR-4]
     Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalArgumentException("Unknown district: " + district)
+    Ctrl --> UI : throw IllegalArgumentException("We do not deliver to '" + districtName + "'.")
 else district in districts.json
-    Ctrl -> Addr ** : <<create>> DeliveryAddress(district : String, street : String)
+    Ctrl -> Addr ** : <<create>> DeliveryAddress(district.name() : String, street : String)
     Ctrl -> Cust ** : <<create>> Customer(name : String, email : String, address : DeliveryAddress)
     note right of Cust
       **GRASP Information Expert:**

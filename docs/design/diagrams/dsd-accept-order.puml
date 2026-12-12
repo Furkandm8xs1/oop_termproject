@@ -42,7 +42,7 @@ else authenticated owner
         Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
         Ctrl --> UI : throw IllegalArgumentException("Order not found for restaurant " + activeRestaurantId)
     else order belongs to active restaurant
-        Ctrl -> Ord : accept(prepMinutes : int, clock : Clock) : void
+        Ctrl -> Ord : accept(prepMinutes : int) : void
         activate Ord
         note right of Ord
           **GRASP Information Expert:**
@@ -57,10 +57,10 @@ else authenticated owner
             Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
             Ctrl --> UI : propagate exception (caught by UI, BR-9)
         else valid PLACED order and 5 <= prepMinutes <= 90
-            Ord --> Ctrl : void (status = ACCEPTED, preparationMinutes = prepMinutes)
+            Ord --> Ctrl : void (status = ACCEPTED, prepMinutes = prepMinutes)
             deactivate Ord
 
-            Ctrl -> Disp : assignOrQueue(order : Order) : Courier
+            Ctrl -> Disp : dispatch(order : Order) : Optional<Courier>
             activate Disp
             note right of Disp
               **GRASP Pure Fabrication / Low Coupling:**
@@ -73,7 +73,7 @@ else authenticated owner
             CourierRepo --> Disp : couriers
             deactivate CourierRepo
 
-            loop for each courier where courier.isFreeAndOnline() [BR-15, BR-16]
+            loop for each courier where courier.isAvailable() [BR-15, BR-16]
                 Disp -> DistRepo : distanceKm(fromDistrict : String, toDistrict : String) : double
                 activate DistRepo
                 DistRepo --> Disp : km
@@ -81,6 +81,7 @@ else authenticated owner
             end
 
             alt nearest free online courier found (ties broken by lowest courierId, BR-15)
+                Disp -> Ord : assignCourier(courierId : String) : void
                 Disp -> Cour : assignOrder(orderNumber : int) : void
                 activate Cour
                 note right of Cour
@@ -90,9 +91,9 @@ else authenticated owner
                 Cour --> Disp : void
                 deactivate Cour
 
-                Disp -> Ord : assignCourier(courierId : String) : void
+                Disp -> OrderRepo : save(order : Order) : void
                 Disp -> CourierRepo : save(courier : Courier) : void
-                Disp --> Ctrl : courier
+                Disp --> Ctrl : Optional.of(courier)
             else no free online courier available [BR-15]
                 Disp -> OrderRepo : enqueueWaitingOrder(orderNumber : int) : void
                 note right of OrderRepo
@@ -101,7 +102,7 @@ else authenticated owner
                   acceptance order survives restarts and
                   works deterministically with fixed Clock.
                 end note
-                Disp --> Ctrl : null (order queued FIFO)
+                Disp --> Ctrl : Optional.empty() (order queued FIFO)
             end
             deactivate Disp
 

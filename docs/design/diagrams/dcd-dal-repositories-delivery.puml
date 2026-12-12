@@ -37,6 +37,7 @@ package "foodflow.dal" {
         - referenceFile : Path
         - districtsByName : Map<String, District>
         - distances : List<DistrictDistance>
+        - sameDistrictKm : double
         + JsonDistrictRepository(store : JsonFileStore, mapper : DistrictJsonMapper, referenceFile : Path)
         + load() : void
         + findByName(name : String) : District

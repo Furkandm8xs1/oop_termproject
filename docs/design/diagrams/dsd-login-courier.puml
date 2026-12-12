@@ -3,7 +3,7 @@ skinparam style strictuml
 skinparam shadowing false
 skinparam defaultFontName Arial
 
-title Design Sequence Diagram — Deliver Order / Identify Courier: loginCourier & viewCurrentJob (D5)
+title Design Sequence Diagram — Deliver Order / Identify Courier: loginCourier & getAssignedOrder (D5)
 
 participant "ui : ConsoleUI" as UI
 participant "ctrl : CourierController" as Ctrl
@@ -14,8 +14,8 @@ participant "logger : AuditLogger" as Log
 
 note over Ctrl
   **GRASP Controller:**
-  Handles courier authentication (UC11) and active job
-  lookup (UC13, F16), holding activeCourierId for the session.
+  Handles courier PIN authentication (UC11) and active job
+  lookup (UC13, F16); ConsoleUI holds activeId for the session.
 end note
 
 == System Operation 1: loginCourier ==
@@ -29,65 +29,58 @@ CourierRepo --> Ctrl : courier (null if unknown)
 deactivate CourierRepo
 
 alt courier == null
-    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+    Ctrl -> Log : logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason : String) : void
     Ctrl --> UI : throw IllegalArgumentException("Unknown courier: " + courierId)
 else courier found
-    Ctrl -> Cour : verifyPin(inputPin : String) : boolean
+    Ctrl -> Cour : verifyPin(candidatePin : String) : boolean
     activate Cour
     note right of Cour
       **GRASP Information Expert:**
-      Courier owns its PIN and checks credentials
-      without exposing authentication logic to UI.
+      Courier owns its PIN credential and checks
+      match without exposing secret logic to UI.
     end note
     Cour --> Ctrl : pinMatches
     deactivate Cour
 
     alt !pinMatches
-        Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
+        Ctrl -> Log : logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason : String) : void
         Ctrl --> UI : throw IllegalArgumentException("Invalid PIN for courier " + courierId)
     else pinMatches
-        Ctrl -> Ctrl : activeCourierId = courier.id()
-        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
+        Ctrl -> Log : logOperation("courier:" + id, "LOGIN_COURIER", detail : String) : void
         Ctrl --> UI : courier
+        UI -> UI : activeRole = COURIER, activeId = courier.id()
     end
 end
 deactivate Ctrl
 
-== System Operation 2: viewCurrentJob ==
+== System Operation 2: getAssignedOrder (job command) ==
 
-UI -> Ctrl : viewCurrentJob() : Order
+UI -> Ctrl : getAssignedOrder(courierId : String) : Optional<Order>
 activate Ctrl
 
-alt activeCourierId == null
-    Ctrl -> Log : logRefusal(actor : String, op : String, reason : String) : void
-    Ctrl --> UI : throw IllegalStateException("Log in as a courier first")
-else authenticated courier
-    Ctrl -> CourierRepo : findById(activeCourierId : String) : Courier
-    activate CourierRepo
-    CourierRepo --> Ctrl : courier
-    deactivate CourierRepo
+Ctrl -> CourierRepo : findById(courierId : String) : Courier
+activate CourierRepo
+CourierRepo --> Ctrl : courier
+deactivate CourierRepo
 
-    Ctrl -> Cour : activeOrderNumber() : Integer
-    activate Cour
-    note right of Cour
-      **BR-16:** Courier holds at most one
-      active undelivered order (null when free).
-    end note
-    Cour --> Ctrl : activeNumber
-    deactivate Cour
+Ctrl -> Cour : activeOrderNumber() : Integer
+activate Cour
+note right of Cour
+  **BR-16:** Courier holds at most one
+  active undelivered order (null when free).
+end note
+Cour --> Ctrl : activeNumber
+deactivate Cour
 
-    alt activeNumber == null
-        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-        Ctrl --> UI : null (no active job assigned)
-    else activeNumber != null
-        Ctrl -> OrderRepo : findByNumber(activeNumber : int) : Order
-        activate OrderRepo
-        OrderRepo --> Ctrl : activeOrder
-        deactivate OrderRepo
+alt activeNumber == null
+    Ctrl --> UI : Optional.empty() (no active job assigned)
+else activeNumber != null
+    Ctrl -> OrderRepo : findByNumber(activeNumber : int) : Order
+    activate OrderRepo
+    OrderRepo --> Ctrl : activeOrder
+    deactivate OrderRepo
 
-        Ctrl -> Log : logOperation(actor : String, op : String, detail : String) : void
-        Ctrl --> UI : activeOrder
-    end
+    Ctrl --> UI : Optional.ofNullable(activeOrder)
 end
 deactivate Ctrl
 @enduml
