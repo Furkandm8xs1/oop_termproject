@@ -1,51 +1,48 @@
 # FoodFlow
 
-FoodFlow is a Java 21 console food-ordering application built for the CSE3063 term project (Iteration 2, Team 11). Customers can browse restaurants and menus, manage a shopping cart, and place cash-on-delivery orders; restaurants can manage order lifecycles; and couriers are automatically dispatched to deliver orders.
+FoodFlow is a Java 21 console food-ordering application built for the CSE3063 term project (Iteration 2, Team 11). One console serves three roles — **customer**, **restaurant owner**, and **courier** — so a placed order travels from customer checkout through owner acceptance and nearest-courier dispatch to delivery, with all state persisted across restarts.
 
-Restaurant, district, and courier data is read from UTF-8 JSON files under [`data/`](data/). Orders, the FIFO waiting queue, courier states, and operation logs are persisted across sessions in `data/orders.json`, `data/couriers.json`, and `data/audit.log`.
+Immutable reference data (`restaurants.json`, `districts.json`, `couriers.json`) is read from [`data/`](data/) and never modified at run time. Mutable runtime state is persisted through our hand-written JSON Data Access Layer (`foodflow.dal`) under `data/state/` (`customers.json`, `orders.json`, `menus.json`, `couriers.json`), and every system operation and refusal is logged to `logs/foodflow.log`.
 
-## Features
+## Features (Iteration 2: F1–F18, BR-1–BR-18)
 
-- Register a customer (name, email, delivery address) and log in by email.
-- List restaurants, filtered by cuisine and/or district.
-- Show a restaurant's menu.
-- Add items to a cart, change quantities, remove items, or clear the cart.
-- Place a cash-on-delivery order, receive a receipt, view order history, or cancel a `PLACED` order.
-- Restaurant order management: list restaurant orders, accept (`5..90` min prep time), reject with a reason, or mark orders `READY`.
-- Automated courier dispatch: assigns the nearest available courier based on district distance, or places the order in a FIFO waiting queue when all couriers are busy.
-- Courier operations: list couriers, view assigned active order, pick up `READY` orders, deliver `PICKED_UP` orders (auto-updating courier location and dispatching queued orders), and toggle availability.
-- Persistent storage (`data/orders.json`, `data/couriers.json`) and operation/refusal audit logging (`data/audit.log`).
+- **Customer (F1–F7, F10, F15–F16):** Register with name, e-mail, and delivery address (validated against known districts); log in by e-mail; browse restaurants with `OPEN`/`CLOSED` status (`BR-10`); filter by cuisine/district; view live menus with `(unavailable)` markers; manage cart (`BR-1..3`, `BR-17`); enforce minimum basket (`BR-11`) and distance-based delivery fees (`15.00 TL + 7.00 TL * ceil(km)`, `BR-12`); place cash-on-delivery orders with immutable price snapshots (`BR-7`); cancel `PLACED` orders (`BR-13`); view order history with status and courier.
+- **Restaurant Owner (F8, F11, F16):** Log in with restaurant ID and PIN; add menu items, update prices, and toggle item availability (`BR-17`); list restaurant orders; accept `PLACED` orders with `5..90` min preparation time (`BR-13`), reject with a reason, or mark `ACCEPTED` orders `READY` (`BR-14`).
+- **Courier & Dispatch (F12–F14, F16):** Log in with courier ID and PIN; go online or offline (refused while holding an active job, `BR-16`); automatic assignment of `ACCEPTED` orders to the nearest free online courier (ties broken by lowest courier ID) or FIFO waiting queue (`BR-15`); pick up `READY` orders and deliver `PICKED_UP` orders (moving the courier to the delivery district and dispatching the oldest waiting order).
+- **Persistence, Logging & Time (F17–F18, BR-18):** Explicit field-by-field JSON DAL under `data/state/` (no ORM, no reflection dumps), damaged-state validation at start-up, audit logging to `logs/foodflow.log`, and deterministic `--time=YYYY-MM-DDTHH:mm` clock shifting.
 
 ## Requirements
 
 - Java 21
 - Maven 3.9 or newer
-- Docker and Docker Compose v2 (optional, only to run in a container)
+- Docker and Docker Compose v2 (optional)
 
 ## Build and test
 
-Run all JUnit tests from the project root:
+Run all JUnit 5 tests from the project root:
 
 ```bash
-mvn test
+mvn -q test
 ```
 
-Maven prints `BUILD SUCCESS` when all tests pass. Test sources are in `src/test/java` and test data is in `src/test/resources`. The same tests run on every push through GitHub Actions (`.github/workflows/ci.yml`).
+Tests use `Clock.fixed(...)`, fake repositories, and `@TempDir`, so they never depend on the real system clock or real `data/state/` files. The same tests run on every push via GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Run
 
-Package the application (this also runs the tests) and start the executable JAR:
+Package the executable JAR and run FoodFlow:
 
 ```bash
 mvn package
 java -jar target/foodflow.jar
 ```
 
-By default, data is loaded from `data/restaurants.json`, `data/districts.json`, and `data/couriers.json`. To use another restaurant file, pass its path as an argument:
+Start with a specific simulated clock time (starts at that moment and keeps ticking normally, as used in the demo):
 
 ```bash
-java -jar target/foodflow.jar /path/to/restaurants.json
+java -jar target/foodflow.jar --time=2026-11-20T21:30
 ```
+
+To reset all persisted runtime state to the first-start state, delete the `data/state/` directory.
 
 ### Run with Docker (optional)
 
@@ -54,107 +51,75 @@ docker compose build
 docker compose run --rm foodflow
 ```
 
-The image build compiles the sources, runs the tests, and produces the JAR. FoodFlow waits for keyboard input, so use `docker compose run --rm foodflow` rather than `docker compose up`. To run only the tests in Docker: `docker compose --profile test run --rm test`.
+To run only the tests in Docker: `docker compose --profile test run --rm test`.
 
 ## Console commands
 
-Type `help` after starting the application to list all commands. Example end-to-end session:
+Type `help` inside the application to list all commands. One console serves all three roles via `login customer`, `login owner`, `login courier`, and `logout`.
 
-```text
-register --name Ali Yılmaz --email ali@example.com --district Üsküdar --street Bağlarbaşı
-restaurants --cuisine Turkish --district Kadıköy
-menu R01
-add R01-02 1
-order
-accept 1001 20
-couriers
-ready 1001
-pickup C1 1001
-deliver C1 1001
-exit
-```
+| Role | Command | Description |
+| --- | --- | --- |
+| Everyone | `restaurants [--cuisine NAME] [--district NAME]` | Lists restaurants with `OPEN`/`CLOSED` status at the current clock time. |
+| Everyone | `menu RESTAURANT_ID` | Shows a restaurant's menu grouped by category (marks unavailable items). |
+| Everyone | `couriers` | Lists all couriers, their current districts, and availability. |
+| Everyone | `register --name NAME --email EMAIL --district DISTRICT --street STREET` | Registers a customer and logs them in. |
+| Everyone | `login customer EMAIL` | Logs in as a registered customer. |
+| Everyone | `login owner RESTAURANT_ID PIN` | Logs in as a restaurant owner. |
+| Everyone | `login courier COURIER_ID PIN` | Logs in as a courier. |
+| Everyone | `logout`, `help`, `exit` | Ends the current role session, prints help, or exits. |
+| Customer | `add ITEM_ID QTY`, `qty ITEM_ID QTY`, `remove ITEM_ID`, `clear`, `cart` | Manages the shopping cart and displays subtotal + BR-12 fee + total. |
+| Customer | `order`, `orders`, `cancel ORDER_NUMBER` | Places an order, views order history, or cancels a `PLACED` order. |
+| Owner | `orders` | Lists orders for the logged-in restaurant. |
+| Owner | `accept ORDER_NUMBER PREP_MIN` | Accepts a `PLACED` order (`5..90` min) and dispatches a courier or queues it. |
+| Owner | `reject ORDER_NUMBER --reason TEXT` | Rejects a `PLACED` order with a non-blank reason. |
+| Owner | `ready ORDER_NUMBER` | Marks an `ACCEPTED` order as `READY`. |
+| Owner | `additem --name NAME --category CAT --price PRICE` | Adds a new menu item to the restaurant's menu. |
+| Owner | `price ITEM_ID NEW_PRICE` | Changes the live price of a menu item (does not alter placed orders). |
+| Owner | `available ITEM_ID`, `unavailable ITEM_ID` | Marks a menu item available or unavailable. |
+| Courier | `online`, `offline`, `job` | Toggles online status (refused with active job) or views current assigned order. |
+| Courier | `pickup ORDER_NUMBER`, `deliver ORDER_NUMBER` | Picks up a `READY` order and delivers a `PICKED_UP` order. |
 
-| Command | Description |
-| --- | --- |
-| `restaurants [--cuisine CUISINE] [--district DISTRICT]` | Lists restaurants, optionally filtered. |
-| `menu RESTAURANT_ID` | Shows the menu of a restaurant. |
-| `add ITEM_ID QUANTITY` | Adds an item to the cart. |
-| `cart` | Shows the cart lines and totals. |
-| `qty ITEM_ID QUANTITY` | Changes the quantity of a cart item. |
-| `remove ITEM_ID` | Removes an item from the cart. |
-| `clear` | Empties the cart. |
-| `register --name NAME --email EMAIL --district DISTRICT --street STREET` | Creates a customer and logs in. |
-| `login EMAIL` | Logs in as an existing customer. |
-| `order` | Places a cash-on-delivery order for the cart and prints the receipt. |
-| `orders` | Lists the logged-in customer's orders. |
-| `cancel ORDER_NUMBER` | Cancels a `PLACED` order belonging to the logged-in customer. |
-| `restaurant-orders RESTAURANT_ID` | Lists all orders placed at the given restaurant. |
-| `accept ORDER_NUMBER PREP_MIN` | Accepts a `PLACED` order (`5..90` min) and dispatches the nearest courier (or enqueues). |
-| `reject ORDER_NUMBER --reason TEXT` | Rejects a `PLACED` order with a mandatory reason. |
-| `ready ORDER_NUMBER` | Marks an `ACCEPTED` order as `READY` for courier pickup. |
-| `couriers` | Lists all couriers, their current districts, and availability. |
-| `courier-order COURIER_ID` | Shows the active order assigned to a courier. |
-| `pickup COURIER_ID ORDER_NUMBER` | Marks a `READY` order as `PICKED_UP` by its assigned courier. |
-| `deliver COURIER_ID ORDER_NUMBER` | Marks a `PICKED_UP` order as `DELIVERED`, frees the courier, and dispatches queued orders. |
-| `courier-avail COURIER_ID true\|false` | Sets a courier's availability status. |
-| `help`, `exit` | Shows help or quits. |
+See [`docs/sample-run.txt`](docs/sample-run.txt) for a full recorded demo session including persistence across restart and `--time`.
 
-## Business rules (summary)
+## Three-Tier Architecture (`ui` → `domain` ← `dal`)
 
-- A cart may contain items from one restaurant only.
-- Item quantity must be between 1 and 20; adding an item that is already in the cart increases its quantity.
-- Placing an order requires a logged-in customer and a non-empty cart.
-- The order total is the subtotal plus the restaurant's delivery fee (money is handled with `BigDecimal`).
-- Orders follow strict lifecycle transitions: `PLACED` -> `ACCEPTED` -> `READY` -> `PICKED_UP` -> `DELIVERED` (or `REJECTED` / `CANCELLED` from `PLACED`).
-- Accepting an order requires preparation time between 5 and 90 minutes; rejecting requires a non-blank reason.
-- Accepted orders are automatically assigned to the nearest available courier; if none are available, orders wait in a FIFO queue.
-- Only the assigned courier can pick up a `READY` order and deliver a `PICKED_UP` order.
-
-The full list of business rules (BR ids) is in [`docs/glossary.md`](docs/glossary.md) and [`docs/use-cases.md`](docs/use-cases.md).
-
-## Architecture
-
-The code is split into three packages; dependencies point inwards towards the domain (SOLID DIP & GRASP).
+Dependencies point strictly inward toward the domain (**SOLID — DIP**): `foodflow.domain.repositories` owns the repository and logger interfaces, and `foodflow.dal` implements them.
 
 ```text
 src/main/java/foodflow/
-├── App.java                      # Wires objects, loads JSON data and starts the UI
-├── domain/                       # Core entities, value objects and business rules
-│   ├── model/                    # District, DistrictDistance, PlatformParticipant, Courier
-│   ├── repositories/             # Domain-owned interfaces (OrderRepository, CourierRepository, DistrictRepository, AuditLogger)
-│   ├── services/                 # CourierDispatcher, DeliveryFeeCalculator
-│   └── controllers/              # CourierController
-├── infrastructure/               # JSON persistence & file audit logger (Gson)
-└── ui/                           # ConsoleUI, Command parser and ConsoleFormatter
+├── App.java                          # Composition root: --time Clock, DAL load(), DI wiring
+├── ui/                               # ConsoleUI, ActiveRole, Command, ConsoleFormatter, InvalidInputException
+├── domain/                           # Entities, business rules BR-1..BR-17, services, controllers, interfaces
+│   ├── Customer, DeliveryAddress, Order, OrderStatus, OrderNumberGenerator, CustomerRegistry, Texts
+│   ├── model/                        # PlatformParticipant, Restaurant, OpeningHours, MenuItem, Cart, CartLine, OrderLine, Courier, District, DistrictDistance
+│   ├── repositories/                 # CustomerRepository, RestaurantRepository, OrderRepository, CourierRepository, DistrictRepository, AuditLogger
+│   ├── services/                     # DeliveryFeeCalculator (BR-12), CourierDispatcher (BR-15)
+│   └── controllers/                  # CustomerController, OwnerController, CourierController, CartSummary, RestaurantSummary
+└── dal/                              # Hand-written JSON DAL (no ORM, no reflection dumps)
+    ├── JsonFileStore, JsonFieldReader, DataAccessException
+    ├── CustomerJsonMapper, RestaurantJsonMapper, OrderJsonMapper, CourierJsonMapper, DistrictJsonMapper
+    └── JsonCustomerRepository, JsonRestaurantRepository, JsonOrderRepository, JsonCourierRepository, JsonDistrictRepository, FileAuditLogger
 ```
-
-- **ui**: `Command` parses and validates a typed line; `ConsoleUI` dispatches commands to domain objects and controllers; `ConsoleFormatter` formats output.
-- **domain**: holds all entities, domain models, repository interfaces, domain services, controllers, and business rules.
-- **infrastructure**: implements JSON persistence (`JsonRestaurantLoader`, `JsonOrderRepository`, `JsonCourierRepository`, `JsonDistrictRepository`) and audit logging (`FileAuditLogger`).
 
 ## Repository layout
 
 ```text
-src/main/java/          # Application source
-src/test/java/          # JUnit tests
-src/test/resources/     # JSON data used by tests
-data/restaurants.json   # Restaurant and menu data
-data/districts.json     # Districts and inter-district distance matrix
-data/couriers.json      # Courier profiles and live availability state
-data/orders.json        # Persisted orders and FIFO waiting queue
-data/audit.log          # Timestamped operation and rule-refusal log
-docs/                   # Vision, glossary, use cases, supplementary spec (FURPS+),
-│                       # iteration plan, diagrams (PlantUML) and AI usage log
-pom.xml                 # Maven build
-Dockerfile, docker-compose.yml   # Optional container setup
+src/main/java/          # Application source (ui, domain, dal)
+src/test/java/          # JUnit 5 tests (148 tests covering BR-1..BR-18 and DAL round trips)
+data/                   # Immutable reference data (restaurants.json, districts.json, couriers.json)
+data/state/             # Runtime JSON state (gitignored: customers, orders, menus, couriers)
+logs/foodflow.log       # Operation & refusal audit log (gitignored)
+docs/analysis/          # Iteration 2 RAD sources, SSDs, conceptual domain model (.puml + .png)
+docs/design/            # Iteration 2 DCDs, DSDs, package diagram & architecture rationale (.puml + .png)
+docs/sample-run.txt     # Full Iteration 2 demo script transcript
+pom.xml                 # Maven build (Java 21, Gson, JUnit 5)
+Dockerfile, docker-compose.yml
 ```
 
 ## Documentation
 
-- [Vision](docs/vision.md)
-- [Glossary](docs/glossary.md)
-- [Use cases](docs/use-cases.md)
-- [Supplementary specification (FURPS+)](docs/supplementary-spec.md)
-- [Iteration plan and risks](docs/iteration-plan.md)
-- [AI usage log](docs/ai-usage-log.md)
-- Diagrams: [`docs/diagrams/`](docs/diagrams/)
+- **Analysis (D1–D3):** [`docs/analysis/README.md`](docs/analysis/README.md) (Vision, Use Cases, Glossary, Requirements, SSDs & Contracts, Conceptual Domain Model)
+- **Design (D4–D6):** [`docs/design/README.md`](docs/design/README.md) (3-Tier Architecture Rationale, DCDs, DSDs, DAL Design, Customer & UI Design)
+- **Iteration Plan & Risks:** [`docs/iteration-plan.md`](docs/iteration-plan.md)
+- **Sample Run (Demo Transcript):** [`docs/sample-run.txt`](docs/sample-run.txt)
+- **AI Usage Log:** [`docs/ai-usage-log.md`](docs/ai-usage-log.md)
