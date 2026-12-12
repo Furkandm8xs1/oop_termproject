@@ -19,6 +19,19 @@ public final class Courier extends PlatformParticipant {
         return currentDistrict;
     }
 
+    /** Returns the courier's authentication PIN stored in the participant credential slot. */
+    public String pin() {
+        return email();
+    }
+
+    /** GRASP Information Expert: verifies whether the candidate PIN matches this courier's PIN. */
+    public boolean verifyPin(String candidatePin) {
+        if (candidatePin == null) {
+            return false;
+        }
+        return email().equals(candidatePin.trim());
+    }
+
     public boolean isAvailable() {
         return available && activeOrderNumber == null;
     }

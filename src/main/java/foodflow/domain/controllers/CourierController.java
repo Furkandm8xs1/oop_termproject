@@ -42,6 +42,29 @@ public final class CourierController {
         return courier;
     }
 
+    /**
+     * Authenticates a courier using courier ID and PIN (Brief Section 2, UC11, F12, F18).
+     */
+    public Courier loginCourier(String courierId, String pin) {
+        Courier courier = null;
+        if (courierId != null && !courierId.isBlank()) {
+            courier = courierRepository.findById(courierId.trim());
+        }
+        if (courier == null) {
+            String reason = "Unknown courier: " + courierId;
+            auditLogger.logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason);
+            throw new IllegalArgumentException(reason);
+        }
+        if (!courier.verifyPin(pin)) {
+            String reason = "Invalid PIN for courier " + courier.id();
+            auditLogger.logRefusal("courier:unauthenticated", "LOGIN_COURIER", reason);
+            throw new IllegalArgumentException(reason);
+        }
+        auditLogger.logOperation("courier:" + courier.id(), "LOGIN_COURIER",
+                "Authenticated courier " + courier.id());
+        return courier;
+    }
+
     public List<Courier> listAllCouriers() {
         return courierRepository.findAll();
     }

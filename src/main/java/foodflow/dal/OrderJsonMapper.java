@@ -6,8 +6,8 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import foodflow.domain.Customer;
 import foodflow.domain.Order;
-import foodflow.domain.OrderLine;
 import foodflow.domain.OrderStatus;
+import foodflow.domain.model.OrderLine;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

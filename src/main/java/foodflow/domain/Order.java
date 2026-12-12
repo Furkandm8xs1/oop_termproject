@@ -1,6 +1,11 @@
 package foodflow.domain;
 
+import foodflow.domain.model.Cart;
+import foodflow.domain.model.CartLine;
+import foodflow.domain.model.OrderLine;
+import foodflow.domain.model.Restaurant;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -42,14 +47,27 @@ public final class Order {
     }
 
     /**
-     * Places an order for the cart's content (BR-4, BR-6, BR-7).
+     * Places an order for the cart's content after verifying checkout rules (BR-4, BR-6, BR-7, BR-10, BR-11, BR-12, BR-17).
      */
-    public static Order place(OrderNumberGenerator numbers, Customer customer, Cart cart) {
+    public static Order place(OrderNumberGenerator numbers,
+                              Customer customer,
+                              Cart cart,
+                              BigDecimal deliveryFee,
+                              Clock clock) {
+        if (numbers == null) {
+            throw new IllegalArgumentException("Order number generator is required.");
+        }
         if (customer == null) {
             throw new IllegalStateException("Identify yourself first (register or login) before ordering.");
         }
         if (cart == null || cart.isEmpty()) {
             throw new IllegalStateException("Your cart is empty. Add items before ordering.");
+        }
+        cart.validateReadyForCheckout(clock);
+
+        BigDecimal scaledFee = Texts.money(deliveryFee, "Delivery fee");
+        if (scaledFee.signum() < 0) {
+            throw new IllegalArgumentException("Delivery fee must not be negative.");
         }
 
         Restaurant restaurant = cart.restaurant();
@@ -61,11 +79,10 @@ public final class Order {
 
         int orderNumber = numbers.next();
         BigDecimal cartSubtotal = cart.subtotal();
-        BigDecimal cartDeliveryFee = cart.deliveryFee();
-        BigDecimal cartTotal = cart.total();
+        BigDecimal cartTotal = cart.totalWithFee(scaledFee);
 
         Order order = new Order(orderNumber, customer, restaurant.id(), restaurant.name(),
-                restaurant.district(), snapshot, cartSubtotal, cartDeliveryFee, cartTotal);
+                restaurant.district(), snapshot, cartSubtotal, scaledFee, cartTotal);
 
         cart.clear();
         customer.addOrder(order);

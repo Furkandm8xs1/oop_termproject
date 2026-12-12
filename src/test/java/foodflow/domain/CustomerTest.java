@@ -1,13 +1,16 @@
 package foodflow.domain;
 
-import java.math.BigDecimal;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import foodflow.domain.model.MenuItem;
+import foodflow.domain.model.Restaurant;
+import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CustomerTest {
@@ -54,30 +57,25 @@ class CustomerTest {
     }
 
     @Test
-    void filterIgnoresCaseAndTurkishCharacters() {
-        RestaurantCatalog catalog = TestData.catalog();
+    void filterIgnoresCaseAndTurkishCharacters_F3() {
+        Restaurant kebab = TestData.kebab();
+        Restaurant pizza = TestData.pizza();
 
-        List<Restaurant> turkishInKadikoy = catalog.search("turkish", "kadikoy");
-        assertEquals(1, turkishInKadikoy.size());
-        assertEquals("R01", turkishInKadikoy.get(0).id());
-
-        List<Restaurant> inBesiktas = catalog.search(null, "BESIKTAS");
-        assertEquals(1, inBesiktas.size());
-        assertEquals("R02", inBesiktas.get(0).id());
-
-        assertEquals(2, catalog.search(null, null).size());
-        assertTrue(catalog.search("Japanese", null).isEmpty());
+        assertTrue(kebab.matches("turkish", "kadikoy"));
+        assertFalse(pizza.matches("turkish", "kadikoy"));
+        assertTrue(pizza.matches(null, "BESIKTAS"));
+        assertTrue(kebab.matches(null, null));
+        assertFalse(kebab.matches("Japanese", null));
     }
 
     @Test
-    void unknownRestaurantAndItemThrowFriendlyErrorsAndCaseIsIgnored() {
-        RestaurantCatalog catalog = TestData.catalog();
+    void unknownItemThrowsFriendlyErrorAndCaseIsIgnored() {
+        Restaurant kebab = TestData.kebab();
 
-        assertThrows(IllegalArgumentException.class, () -> catalog.getById("R99"));
-        assertThrows(IllegalArgumentException.class, () -> catalog.getByItemId("NOPE-1"));
+        assertNull(kebab.findItem("NOPE-1"));
+        assertThrows(IllegalArgumentException.class, () -> kebab.getItem("NOPE-1"));
 
-        Restaurant found = catalog.getByItemId("r01-01");
-        MenuItem item = found.getItem("r01-01");
+        MenuItem item = kebab.getItem("r01-01");
         assertEquals("R01-01", item.id());
     }
 
