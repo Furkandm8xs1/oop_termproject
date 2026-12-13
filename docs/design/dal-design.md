@@ -65,8 +65,7 @@ Conventions:
     "lines": [ { "itemId": "R01-02", "itemName": "Adana Kebap", "unitPrice": "220.00",
                  "quantity": 1, "lineTotal": "220.00" } ],
     "subtotal": "220.00", "deliveryFee": "29.00", "total": "249.00",
-    "placedAt": "2026-11-20T21:34:10", "preparationMinutes": 20,
-    "rejectionReason": null, "assignedCourierId": "C01" } ],
+    "preparationMinutes": 20, "rejectionReason": null, "assignedCourierId": "C01" } ],
   "waitingQueue": [ 1003, 1005 ] }
 ```
 
