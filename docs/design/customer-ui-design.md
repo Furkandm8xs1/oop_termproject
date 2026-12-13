@@ -35,7 +35,7 @@ Where each customer rule lives (one class per rule):
 | Rule | Home | Shown in |
 |---|---|---|
 | BR-1, BR-2, BR-3 | `Cart` / `CartLine` | `dsd-customer-add-item` |
-| BR-4 (district in `districts.json`) | `CustomerController` via `DistrictRepository.isKnownDistrict` | `dsd-customer-identify` |
+| BR-4 (district in `districts.json`) | `CustomerController` via `DistrictRepository.findByName` | `dsd-customer-identify` |
 | BR-4 (non-empty cart), BR-6, BR-7, BR-11 | `Order.place(...)` with `Restaurant.meetsMinimumBasket`, `OrderNumberGenerator`, `OrderLine.snapshotOf` | `dsd-customer-place-order` |
 | BR-5 / BR-12 | `Cart.subtotal / totalWithFee`, `DeliveryFeeCalculator` | `dsd-customer-add-item`, `dsd-customer-place-order` |
 | BR-8 | `Customer` (format), `CustomerRepository.existsByEmail` checked by the controller (uniqueness) | `dsd-customer-identify` |
@@ -69,6 +69,6 @@ Where each customer rule lives (one class per rule):
 | Part | Alignment Detail | Status |
 |---|---|---|
 | D4 Part 4 `RestaurantRepository` and Part 5a `JsonRestaurantRepository` | `+ findByItemId(itemId : String) : Restaurant` (Decision J) | Aligned in `dcd-repository-interfaces` & `dcd-dal-repositories-orders` |
-| `dsd-dal-startup-restore.puml` | `ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, formatter : ConsoleFormatter, in : BufferedReader, out : PrintStream)` | Aligned |
+| `dsd-dal-startup-restore.puml` | `ConsoleUI(customerController : CustomerController, ownerController : OwnerController, courierController : CourierController, in : BufferedReader, out : PrintStream, echo : boolean)` | Aligned |
 | `dsd-dal-startup-restore.puml` | Three typed `<<create>>` messages, one per controller, with all constructor parameters | Aligned |
 | D4 Part 8b `OwnerController`, `CourierController` | Full typed class boxes and operations in [`dcd-owner-courier-controllers.puml`](diagrams/dcd-owner-courier-controllers.puml) | Aligned |
