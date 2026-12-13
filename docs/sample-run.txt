@@ -1,3 +1,13 @@
+================================================================================
+SESSION 1 — Friday 2026-11-20 21:30 (--time=2026-11-20T21:30)
+  Steps 3–5 of the Iteration 2 Demo Script:
+  - Owner R01 updates R01-01 price and marks R01-04 unavailable
+  - Couriers C01 and C06 log in with PIN and go online
+  - Customer in Kadıköy tests unavailable item (BR-17), below-minimum refusal (BR-11),
+    and places an order with 29.00 TL delivery fee (BR-12)
+  - Owner R01 accepts (tie -> C01 assigned, BR-15) and marks READY
+  - C06 pickup refused (BR-16); C01 picks up and delivers (BR-14)
+================================================================================
  _____                 _ _____ _
 |  ___|__   ___   __| |  ___| | _____      __
 | |_ / _ \ / _ \ / _` | |_  | |/ _ \ \ /\ / /
@@ -5,104 +15,152 @@
 |_|  \___/ \___/ \__,_|_|   |_|\___/ \_/\_/
 
 FoodFlow — type 'help' for commands.
-> register --name Ali Yılmaz --email ali@example.com --district Kadıköy --street Moda Cad. 5
-Registered Ali Yılmaz <ali@example.com>.
-> restaurants
-  R01  Kebapçı Mehmet         Turkish     Kadıköy     delivery 25.00 TL
-  R02  Pizzeria Napoli        Italian     Beşiktaş    delivery 30.00 TL
-  R03  Burger Atölyesi        American    Kadıköy     delivery 20.00 TL
-  R04  Sushi İstanbul         Japanese    Şişli       delivery 35.00 TL
-  R05  Dönerci Usta           Turkish     Üsküdar     delivery 20.00 TL
-  R06  Yeşil Mutfak           Vegetarian  Beşiktaş    delivery 15.00 TL
-> restaurants --cuisine Turkish
-  R01  Kebapçı Mehmet         Turkish     Kadıköy     delivery 25.00 TL
-  R05  Dönerci Usta           Turkish     Üsküdar     delivery 20.00 TL
-> restaurants --cuisine Martian
-  No restaurants match your search. Try another cuisine or district.
-> menu R01
-  Kebapçı Mehmet (Turkish, Kadıköy)
-  Main
-    R01-01   Lahmacun                    140.00 TL
-    R01-02   Adana Kebap                 220.00 TL
-  Soup
-    R01-03   Mercimek Çorbası             70.00 TL
-  Dessert
-    R01-04   Künefe                      110.00 TL
-  Drink
-    R01-05   Ayran                        40.00 TL
-    R01-06   Şalgam                       45.00 TL
-> add R01-01 2
-Added Lahmacun.
+> login owner R01 1120
+Logged in as owner of Kebapçı Mehmet.
+owner R01 > price R01-01 150.00
+Updated price of R01-01 to 150.00 TL.
+owner R01 > unavailable R01-04
+Marked R01-04 as unavailable.
+owner R01 > login courier C01 1111
+Logged in as courier Ahmet Kaya.
+courier C01 > online
+You are online.
+courier C01 > login courier C06 6666
+Logged in as courier Elif Şahin.
+courier C06 > online
+You are online.
+courier C06 > register --name Ali Yılmaz --email ali@example.com --district Kadıköy --street Moda Cad. 5
+Registered Ali Yılmaz <ali@example.com>. You are logged in.
+customer ali@example.com > restaurants
+  R01  Kebapçı Mehmet         Turkish     Kadıköy     min    150.00 TL  OPEN
+  R02  Pizzeria Napoli        Italian     Beşiktaş    min    200.00 TL  OPEN
+  R03  Burger Atölyesi        American    Kadıköy     min    180.00 TL  OPEN
+  R04  Sushi İstanbul         Japanese    Şişli       min    300.00 TL  OPEN
+  R05  Dönerci Usta           Turkish     Üsküdar     min    120.00 TL  OPEN
+  R06  Yeşil Mutfak           Vegetarian  Beşiktaş    min    140.00 TL  OPEN
+customer ali@example.com > add R01-04 1
+Error: 'Künefe' is currently unavailable and cannot be added to the cart.
+customer ali@example.com > add R01-05 1
   Cart from Kebapçı Mehmet
-    R01-01    2 x Lahmacun                280.00 TL
-  Subtotal:                                280.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   305.00 TL
-> add R01-04 1
-Added Künefe.
-  Cart from Kebapçı Mehmet
-    R01-01    2 x Lahmacun                280.00 TL
-    R01-04    1 x Künefe                  110.00 TL
-  Subtotal:                                390.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   415.00 TL
-> add R01-05 1
-Added Ayran.
-  Cart from Kebapçı Mehmet
-    R01-01    2 x Lahmacun                280.00 TL
-    R01-04    1 x Künefe                  110.00 TL
     R01-05    1 x Ayran                    40.00 TL
-  Subtotal:                                430.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   455.00 TL
-> add R01-01 1
-Added Lahmacun.
+  Subtotal:                                 40.00 TL
+  Delivery fee:                             29.00 TL
+  Total:                                    69.00 TL
+customer ali@example.com > order
+Error: Cart subtotal (40.00 TL) is below the minimum basket (150.00 TL) of Kebapçı Mehmet.
+customer ali@example.com > clear
+Cart cleared.
+customer ali@example.com > add R01-01 1
   Cart from Kebapçı Mehmet
-    R01-01    3 x Lahmacun                420.00 TL
-    R01-04    1 x Künefe                  110.00 TL
-    R01-05    1 x Ayran                    40.00 TL
-  Subtotal:                                570.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   595.00 TL
-> add R02-01 1
-Error: Your cart has items from Kebapçı Mehmet. Empty the cart first to order from Pizzeria Napoli.
-> add R01-05 25
-Error: Quantity must be between 1 and 20 (got 25).
-> add R01-05 two
-Error: 'two' is not a whole number for quantity.
-> qty R01-05 2
-  Cart from Kebapçı Mehmet
-    R01-01    3 x Lahmacun                420.00 TL
-    R01-04    1 x Künefe                  110.00 TL
-    R01-05    2 x Ayran                    80.00 TL
-  Subtotal:                                610.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   635.00 TL
-> cart
-  Cart from Kebapçı Mehmet
-    R01-01    3 x Lahmacun                420.00 TL
-    R01-04    1 x Künefe                  110.00 TL
-    R01-05    2 x Ayran                    80.00 TL
-  Subtotal:                                610.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   635.00 TL
-> order
+    R01-01    1 x Lahmacun                150.00 TL
+  Subtotal:                                150.00 TL
+  Delivery fee:                             29.00 TL
+  Total:                                   179.00 TL
+customer ali@example.com > order
   ---------------- RECEIPT ----------------
   Order #1001  status: PLACED
   Restaurant: Kebapçı Mehmet
   Customer:   Ali Yılmaz <ali@example.com>
   Deliver to: Kadıköy, Moda Cad. 5
-     3 x Lahmacun              140.00 TL    420.00 TL
-     1 x Künefe                110.00 TL    110.00 TL
-     2 x Ayran                  40.00 TL     80.00 TL
-  Subtotal:                                610.00 TL
-  Delivery fee:                             25.00 TL
-  Total:                                   635.00 TL
+     1 x Lahmacun              150.00 TL    150.00 TL
+  Subtotal:                                150.00 TL
+  Delivery fee:                             29.00 TL
+  Total:                                   179.00 TL
   Payment: cash on delivery
   -----------------------------------------
-> cart
-  Your cart is empty.
-> orders
-  #1001  Kebapçı Mehmet         PLACED     635.00 TL
-> exit
+customer ali@example.com > login owner R01 1120
+Logged in as owner of Kebapçı Mehmet.
+owner R01 > orders
+  #1001  Kebapçı Mehmet         PLACED        179.00 TL
+owner R01 > accept 1001 20
+Order #1001 accepted (ready in 20 min). Courier C01 Ahmet Kaya assigned.
+owner R01 > ready 1001
+Order #1001 is READY.
+owner R01 > login courier C06 6666
+Logged in as courier Elif Şahin.
+courier C06 > pickup 1001
+Error: Order #1001 is not assigned to courier C06.
+courier C06 > login courier C01 1111
+Logged in as courier Ahmet Kaya.
+courier C01 > job
+  ---------------- RECEIPT ----------------
+  Order #1001  status: READY
+  Restaurant: Kebapçı Mehmet
+  Customer:   Ali Yılmaz <ali@example.com>
+  Deliver to: Kadıköy, Moda Cad. 5
+  Prep time:  20 min
+  Courier:    C01
+     1 x Lahmacun              150.00 TL    150.00 TL
+  Subtotal:                                150.00 TL
+  Delivery fee:                             29.00 TL
+  Total:                                   179.00 TL
+  Payment: cash on delivery
+  -----------------------------------------
+courier C01 > pickup 1001
+Order #1001 picked up.
+courier C01 > deliver 1001
+Order #1001 delivered.
+courier C01 > exit
+Goodbye.
+
+================================================================================
+SESSION 2 — Restart with same --time=2026-11-20T21:30 (Step 6: Persistence BR-18)
+  - Customer logs back in, order history, R01 menu edits, and courier states persist
+================================================================================
+ _____                 _ _____ _
+|  ___|__   ___   __| |  ___| | _____      __
+| |_ / _ \ / _ \ / _` | |_  | |/ _ \ \ /\ / /
+|  _| (_) | (_) | (_| |  _| | | (_) \ V  V /
+|_|  \___/ \___/ \__,_|_|   |_|\___/ \_/\_/
+
+FoodFlow — type 'help' for commands.
+> login customer ali@example.com
+Logged in as customer Ali Yılmaz.
+customer ali@example.com > orders
+  #1001  Kebapçı Mehmet         DELIVERED     179.00 TL [courier: C01]
+customer ali@example.com > menu R01
+  Kebapçı Mehmet (Turkish, Kadıköy)  minimum basket 150.00 TL
+  Main
+    R01-01   Lahmacun                    150.00 TL
+    R01-02   Adana Kebap                 220.00 TL
+  Soup
+    R01-03   Mercimek Çorbası             70.00 TL
+  Dessert
+    R01-04   Künefe                      110.00 TL  (unavailable)
+  Drink
+    R01-05   Ayran                        40.00 TL
+    R01-06   Şalgam                       45.00 TL
+customer ali@example.com > couriers
+  C01  Ahmet Kaya         Kadıköy      AVAILABLE
+  C02  Zeynep Demir       Beşiktaş     OFFLINE
+  C03  Mehmet Yılmaz      Şişli        OFFLINE
+  C04  Ayşe Çelik         Üsküdar      OFFLINE
+  C05  Can Arslan         Ataşehir     OFFLINE
+  C06  Elif Şahin         Kadıköy      AVAILABLE
+customer ali@example.com > exit
+Goodbye.
+
+================================================================================
+SESSION 3 — Monday 2026-11-23 14:00 (--time=2026-11-23T14:00)
+  - Shows R04 (Sushi İstanbul) is CLOSED on Monday (missing day in openingHours, BR-10)
+================================================================================
+ _____                 _ _____ _
+|  ___|__   ___   __| |  ___| | _____      __
+| |_ / _ \ / _ \ / _` | |_  | |/ _ \ \ /\ / /
+|  _| (_) | (_) | (_| |  _| | | (_) \ V  V /
+|_|  \___/ \___/ \__,_|_|   |_|\___/ \_/\_/
+
+FoodFlow — type 'help' for commands.
+> restaurants
+  R01  Kebapçı Mehmet         Turkish     Kadıköy     min    150.00 TL  OPEN
+  R02  Pizzeria Napoli        Italian     Beşiktaş    min    200.00 TL  OPEN
+  R03  Burger Atölyesi        American    Kadıköy     min    180.00 TL  OPEN
+  R04  Sushi İstanbul         Japanese    Şişli       min    300.00 TL  CLOSED
+  R05  Dönerci Usta           Turkish     Üsküdar     min    120.00 TL  OPEN
+  R06  Yeşil Mutfak           Vegetarian  Beşiktaş    min    140.00 TL  OPEN
+> login customer ali@example.com
+Logged in as customer Ali Yılmaz.
+customer ali@example.com > add R04-01 1
+Error: Sushi İstanbul is currently closed and cannot accept cart items.
+customer ali@example.com > exit
 Goodbye.
